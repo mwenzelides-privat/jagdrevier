@@ -1,8 +1,8 @@
 // Reviere, Preise, Haltbarkeit, Lagerorte, Jagdzeiten, Sicherung, Einstellungen
-import { $, $$, h, sym, melde, blatt, frage, feld, text, zahlfeld, wahl, datum, uhr, heute, lokal, lies, ein, tageSeit, dateiAusgeben, zahl } from './hilfen.js';
+import { $, $$, h, sym, melde, blatt, frage, feld, text, zahlfeld, wahl, chips, uid, datum, uhr, heute, lokal, lies, ein, tageSeit, dateiAusgeben, zahl } from './hilfen.js';
 import { standardListe, alle, hole, speichere, speichereAlle, loesche, reviere, aktivesRevier, imRevier, einst, setzeEinst, preise, haltbar, preisSchluessel, sicherung, einspielen, bestand } from './daten.js';
-import { WILDARTEN, TEILE, GANZ, BUNDESLAENDER, JAGDZEITEN_STAND, JAGDZEITEN_QUELLE, jagdzeitOffen, jagdintervall, tagMonat } from './stamm.js';
-import { lebendig, zeile, hinweis, leer, pille, intervallHinweis } from './bausteine.js';
+import { WILDARTEN, TEILE, GANZ, BUNDESLAENDER, JAGDZEITEN_STAND, JAGDZEITEN_QUELLE, jagdzeitOffen, jagdintervall, tagMonat, scheinLage } from './stamm.js';
+import { lebendig, zeile, hinweis, leer, pille, intervallHinweis, scheinHinweis, scheinKurz } from './bausteine.js';
 import { flaechenListe, flaecheZeigen, flaecheArtWaehlen, kartendateiHolen, kartendateiAusgeben } from './flaechen.js';
 import { kundenListe, kundeFormular } from './wildbret.js';
 import { mitte, zeigeRevier, ortWaehlen } from './karte.js';
@@ -36,34 +36,59 @@ export const menue = id => ({ windueb: () => windUebersicht(), reviere: reviereB
 // ---------- Reviere ----------
 const ruheText = r => { const i = jagdintervall(r, heute()); return i && !i.offen ? `Jagdruhe${i.bis ? ` bis ${datum(i.bis)}` : ''}` : ''; };
 export function reviereBlatt() {
-  const b = lebendig({ titel: 'Reviere', klasse: 'halb' }, () => { const a = aktivesRevier(); return `<div class="liste">${reviere().map(r => `<div class="zeile doppelt"><button type="button" data-waehle="${h(r.id)}"><span class="punkt ${r.id === a?.id ? 'an' : ''}"></span><span class="zt"><b>${h(r.name)}</b><small>${[ruheText(r), r.bundesland, `${imRevier('einrichtungen', r.id).length} Einrichtungen`, `${imRevier('ereignisse', r.id).length} Ereignisse`].filter(Boolean).map(h).join(' · ')}</small></span></button><button type="button" class="rund" data-aendere="${h(r.id)}" aria-label="${h(r.name)} ändern">${sym('stift', 20)}</button></div>`).join('')}</div><button type="button" class="knopf breit" data-neu>${sym('plus', 20)} Revier anlegen</button>`; });
+  const b = lebendig({ titel: 'Reviere', klasse: 'halb' }, () => { const a = aktivesRevier(); return `<div class="liste">${reviere().map(r => `<div class="zeile doppelt"><button type="button" data-waehle="${h(r.id)}"><span class="punkt ${r.id === a?.id ? 'an' : ''}"></span><span class="zt"><b>${h(r.name)}</b><small>${[scheinKurz(r, heute()), ruheText(r), r.bundesland, `${imRevier('einrichtungen', r.id).length} Einrichtungen`, `${imRevier('ereignisse', r.id).length} Ereignisse`].filter(Boolean).map(h).join(' · ')}</small></span></button><button type="button" class="rund" data-aendere="${h(r.id)}" aria-label="${h(r.name)} ändern">${sym('stift', 20)}</button></div>`).join('')}</div><button type="button" class="knopf breit" data-neu>${sym('plus', 20)} Revier anlegen</button>`; });
   b.el.addEventListener('click', async e => {
     const w = e.target.closest('[data-waehle]'), a = e.target.closest('[data-aendere]');
     if (w) { await b.schliessen(); await setzeEinst('revier', w.dataset.waehle); geheZu('karte'); } if (a) revierFormular(a.dataset.aendere); if (e.target.closest('[data-neu]')) { await b.schliessen(); revierFormular(); }
   });
 }
 const ivZeile = ([a, e] = []) => `<div class="zeitraum"><input name="ivab" value="${a ? tm(a) : ''}" inputmode="decimal" autocomplete="off" placeholder="von, z. B. 16.04." aria-label="Von"><span>bis</span><input name="ivbis" value="${e ? tm(e) : ''}" inputmode="decimal" autocomplete="off" placeholder="bis, z. B. 30.06." aria-label="Bis"><button type="button" class="rund" data-ivweg aria-label="Zeitraum entfernen">${sym('zu', 18)}</button></div>`;
+const scheinKarte = (s = {}) => { const extra = (s.wild || []).filter(n => !WILDARTEN.some(w => w.haupt && w.n === n)); return `<div class="scheinkarte" data-sid="${h(s.id || uid())}"><div class="zeitraum"><input name="snr" value="${h(s.nr)}" placeholder="Nummer, z. B. 12/2027" aria-label="Nummer des Scheins" autocomplete="off"><button type="button" class="rund" data-schweg aria-label="Schein entfernen">${sym('zu', 18)}</button></div>
+  <div class="zwei">${feld('Gültig ab', `<input type="date" name="svon" value="${h(s.von)}">`)}${feld('Gültig bis', `<input type="date" name="sbis" value="${h(s.bis)}">`)}</div>
+  <div class="feld"><span>Freigegebenes Wild</span><small>Ohne Auswahl ist alles freigegeben.</small>${chips('swild', [...WILDARTEN.filter(w => w.haupt).map(w => w.n), ...extra], s.wild || [], true)}${wahl('sandere', [['', 'Weitere Wildart …'], ...WILDARTEN.filter(w => !w.haupt && Object.keys(w.zeiten).length).map(w => w.n)], '', 'aria-label="Weitere Wildart"')}</div>
+  ${feld('Hinweis', text('shin', s.hinweis, 'placeholder="z. B. Rehwild nur nach Rücksprache"'))}
+  <label class="schalter"><span>Bestätigt und gültig<small>Bedingungen angenommen, falls nötig bezahlt</small></span><input type="checkbox" name="sbest" ${s.bestaetigt ? 'checked' : ''}><i></i></label></div>`; };
+/** Schein direkt vom Hinweis aus abhaken */
+export async function scheinBestaetigen(sid) {
+  const r = reviere().find(x => x.scheine?.some(s => s.id === sid)); if (!r) return; const s = r.scheine.find(x => x.id === sid);
+  if (!(await frage('Schein ist bestätigt?', `Hast du die Bedingungen zum Jagderlaubnisschein${s.nr ? ' ' + s.nr : ''} beim Aussteller bestätigt und ihn, falls nötig, bezahlt? Die App merkt sich das nur, sie verschickt nichts.`, 'Ja, bestätigt'))) return;
+  await speichere('reviere', { ...r, scheine: r.scheine.map(x => x.id === sid ? { ...x, bestaetigt: true } : x) }); melde('Als bestätigt eingetragen.');
+}
 export function revierFormular(id) {
   const r = id ? hole('reviere', id) : { name: '', bundesland: 'Bayern' }; let ort = r.mitte;
   const b = blatt({ titel: id ? 'Revier ändern' : 'Revier anlegen', klasse: 'formular', inhalt: `<form>${feld('Name', text('name', r.name, 'placeholder="z. B. Gemeindejagd Nord" autocapitalize="words"'))}${feld('Bundesland', wahl('bundesland', BUNDESLAENDER, r.bundesland), 'Hinweise zur Jagdzeit gibt es zurzeit nur für Bayern. Flurstücke und Luftbild ebenso; sonst hilft die Karte „Deutschland“.')}
     <div class="feld"><span>Lage</span><div class="ortzeile" data-lage></div><button type="button" class="knopf breit" data-ortw>${sym('karte', 20)} Revier auf der Karte suchen</button></div>${feld('Notiz', `<textarea name="notiz" rows="${r.notiz?.length > 120 ? 12 : 3}" placeholder="z. B. Pachtdauer, Ansprechpartner, Absprachen" >${h(r.notiz)}</textarea>`)}
+    <div class="feld"><span>Jagderlaubnisscheine</span><small>Die App warnt, wenn kein Schein gilt, er nicht bestätigt ist oder eine Wildart nicht freigegeben ist. Ohne Eintrag prüft sie nichts.</small><div data-sch>${(r.scheine || []).map(scheinKarte).join('')}</div><button type="button" class="knopf breit" data-schneu>${sym('plus', 20)} Schein hinzufügen</button></div>
     <div class="feld"><span>Jagdintervalle</span><small>Wann hier gejagt werden darf, zum Beispiel 16.04. bis 30.06. Außerhalb zeigt die App Jagdruhe. Ohne Eintrag gelten nur die gesetzlichen Jagdzeiten.</small><div data-iv>${(r.intervalle || []).map(ivZeile).join('')}</div><button type="button" class="knopf breit" data-ivneu>${sym('plus', 20)} Zeitraum hinzufügen</button></div>
     ${feld('Ausnahme in der Jagdruhe', text('ausnahme', r.ausnahme, 'placeholder="z. B. Schwarzwild nach Absprache"'))}</form>`, fuss: `${id ? '<button type="button" class="knopf rot" data-weg>Löschen</button>' : ''}<button type="button" class="knopf haupt" data-ok>Speichern</button>` });
   const zeig = () => { $('[data-lage]', b.el).textContent = ort ? 'Kartenmitte ist gesetzt.' : 'Noch keine Lage gewählt.'; }; zeig();
   $('[data-ortw]', b.el).onclick = async () => { const p = await ortWaehlen(ort, 'Mitte des Reviers'); if (p) { ort = p; b.geaendert = true; zeig(); } };
   $('form', b.el).onsubmit = e => e.preventDefault();
   $('form', b.el).addEventListener('click', e => {
-    if (e.target.closest('[data-ivneu]')) { $('[data-iv]', b.el).insertAdjacentHTML('beforeend', ivZeile()); $('.zeitraum:last-child input', b.el).focus(); }
+    if (e.target.closest('[data-schneu]')) { $('[data-sch]', b.el).insertAdjacentHTML('beforeend', scheinKarte()); $('.scheinkarte:last-child [name=snr]', b.el).focus(); }
+    const sw = e.target.closest('[data-schweg]'); if (sw) { sw.closest('.scheinkarte').remove(); b.geaendert = true; }
+    if (e.target.closest('[data-ivneu]')) { $('[data-iv]', b.el).insertAdjacentHTML('beforeend', ivZeile()); $('[data-iv] .zeitraum:last-child input', b.el).focus(); }
     const w = e.target.closest('[data-ivweg]'); if (w) { w.closest('.zeitraum').remove(); b.geaendert = true; }
   });
+  $('form', b.el).addEventListener('change', e => {
+    if (e.target.name !== 'sandere' || !e.target.value) return; const c = $('.chips', e.target.closest('.feld')), n = e.target.value, da = $$('input', c).find(x => x.value === n); e.target.value = '';
+    if (da) da.checked = true; else c.insertAdjacentHTML('beforeend', `<label class="chip"><input type="checkbox" name="swild" value="${h(n)}" checked><span>${h(n)}</span></label>`);
+  });
   $('[data-ok]', b.el).onclick = async () => {
+    const scheine = [];
+    for (const k of $$('.scheinkarte', b.el)) {
+      const w = n => $(`[name=${n}]`, k).value.trim(), s = { id: k.dataset.sid, nr: w('snr'), von: w('svon'), bis: w('sbis'), wild: $$('[name=swild]:checked', k).map(x => x.value), hinweis: w('shin'), bestaetigt: $('[name=sbest]', k).checked };
+      if (!s.nr && !s.von && !s.bis && !s.wild.length && !s.hinweis) continue;
+      if (!s.von || !s.bis) return melde(`Jagderlaubnisschein ${s.nr || 'ohne Nummer'}: Bitte „Gültig ab“ und „Gültig bis“ angeben.`, 'fehler');
+      if (s.bis < s.von) return melde(`Jagderlaubnisschein ${s.nr || 'ohne Nummer'}: Das Ende liegt vor dem Beginn.`, 'fehler'); scheine.push(s);
+    }
     const intervalle = [];
-    for (const z of $$('.zeitraum', b.el)) {
+    for (const z of $$('[data-iv] .zeitraum', b.el)) {
       const [x, y] = $$('input', z).map(i => i.value.trim()); if (!x && !y) continue; const p = [tagMonat(x), tagMonat(y)];
       if (!p[0] || !p[1]) return melde(`Jagdintervall „${x || '…'} bis ${y || '…'}“: Bitte Tag und Monat angeben, zum Beispiel 16.04.`, 'fehler'); intervalle.push(p);
     }
     const d = Object.fromEntries(new FormData($('form', b.el))); if (!d.name.trim()) return melde('Bitte einen Namen eingeben.', 'fehler'); if (!ort) return melde('Bitte die Lage auf der Karte wählen.', 'fehler');
-    const n = await speichere('reviere', { ...r, name: d.name.trim(), bundesland: d.bundesland, notiz: d.notiz.trim(), intervalle, ausnahme: d.ausnahme.trim(), mitte: ort, zoom: r.zoom || 14 }); if (!id) await setzeEinst('revier', n.id);
+    const n = await speichere('reviere', { ...r, name: d.name.trim(), bundesland: d.bundesland, notiz: d.notiz.trim(), scheine, intervalle, ausnahme: d.ausnahme.trim(), mitte: ort, zoom: r.zoom || 14 }); if (!id) await setzeEinst('revier', n.id);
     await b.schliessen(); melde('Revier gespeichert.'); if (!id) { geheZu('karte'); grenzeAnbieten(); }
   };
   const w = $('[data-weg]', b.el); if (w) w.onclick = async () => {
@@ -86,7 +111,7 @@ const tm = s => `${s.slice(3)}.${s.slice(0, 2)}.`;
 function jagdzeiten() {
   let tag = heute(); const r = aktivesRevier(), b = blatt({ titel: 'Jagdzeiten Bayern', inhalt: `<div class="filter"><input type="date" name="tag" value="${tag}" aria-label="Tag"></div><div data-z></div><p class="still">Quelle: ${h(JAGDZEITEN_STAND)}. <a href="${JAGDZEITEN_QUELLE}" target="_blank" rel="noopener">Amtlicher Text</a>. Örtliche Schonzeitverkürzungen oder Verbote deiner Jagdbehörde, Abschussplan und Elterntierschutz (§ 22 Abs. 4 BJagdG) sind hier nicht berücksichtigt.</p>` });
   const sp = z => z.map(([a, e]) => a === '01-01' && e === '12-31' ? 'ganzjährig' : `${tm(a)} – ${tm(e)}`).join(', ');
-  const zeig = () => { const iv = jagdintervall(r, tag), ruht = iv && !iv.offen; $('[data-z]', b.el).innerHTML = `${iv ? `<p class="still">${h(r.name)}: ${sp(r.intervalle)}</p>` : ''}${intervallHinweis(r, tag, { immer: true })}<table class="tab"><tbody>${WILDARTEN.filter(w => Object.keys(w.zeiten).length).map(w => { const k = Object.keys(w.zeiten), mehr = k.length > 1; return (mehr ? `<tr class="kopf"><td colspan="2">${h(w.n)}</td></tr>` : '') + k.map(s => { const kl = (w.klassen || []).find(x => x[1] === s)?.[0], frei = jagdzeitOffen(w.n, k.length > 1 ? kl : '', tag); return `<tr class="${mehr ? '' : 'kopf'}"><td>${h(mehr ? w.zn?.[s] || kl : w.n)}<small>${sp(w.zeiten[s])}${w.hinweis ? ` · ${h(w.hinweis)}` : ''}</small></td><td>${frei && ruht ? pille('Jagdruhe', 'mittel') : frei ? pille('✓ frei', 'gut') : pille('Schonzeit', 'neutral')}</td></tr>`; }).join(''); }).join('')}</tbody></table>`; };
+  const zeig = () => { const iv = jagdintervall(r, tag), ruht = iv && !iv.offen, sk = n => { const g = scheinLage(r, tag, n); return g?.stufe !== 'schlecht' ? '' : g.grund === 'wild' ? 'nicht im Schein' : 'kein Schein'; }; $('[data-z]', b.el).innerHTML = `${iv ? `<p class="still">${h(r.name)}: ${sp(r.intervalle)}</p>` : ''}${scheinHinweis(r, tag, { immer: true })}${intervallHinweis(r, tag, { immer: true })}<table class="tab"><tbody>${WILDARTEN.filter(w => Object.keys(w.zeiten).length).map(w => { const k = Object.keys(w.zeiten), mehr = k.length > 1; return (mehr ? `<tr class="kopf"><td colspan="2">${h(w.n)}</td></tr>` : '') + k.map(s => { const kl = (w.klassen || []).find(x => x[1] === s)?.[0], frei = jagdzeitOffen(w.n, k.length > 1 ? kl : '', tag); return `<tr class="${mehr ? '' : 'kopf'}"><td>${h(mehr ? w.zn?.[s] || kl : w.n)}<small>${sp(w.zeiten[s])}${w.hinweis ? ` · ${h(w.hinweis)}` : ''}</small></td><td>${frei && sk(w.n) ? pille(sk(w.n), 'mittel') : frei && ruht ? pille('Jagdruhe', 'mittel') : frei ? pille('✓ frei', 'gut') : pille('Schonzeit', 'neutral')}</td></tr>`; }).join(''); }).join('')}</tbody></table>`; };
   $('[name=tag]', b.el).onchange = e => { if (e.target.value) { tag = e.target.value; zeig(); } }; zeig();
 }
 

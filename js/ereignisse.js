@@ -4,7 +4,7 @@ import { hole, imRevier, aktivesRevier, speichereAlle, alle, einst, setzeEinst, 
 import { EREIGNISSE, EINRICHTUNGEN, WILDARTEN, wildart, jagdzeitOffen } from './stamm.js';
 import { nachtzeit, mond } from './himmel.js';
 import { wetter, stunde } from './wetter.js';
-import { lebendig, zeile, leer, pille, hinweis, werte, bilder, fotoFeld, fotosAn, ortFeld, ortAn, intervallHinweis } from './bausteine.js';
+import { lebendig, zeile, leer, pille, hinweis, werte, bilder, fotoFeld, fotosAn, ortFeld, ortAn, intervallHinweis, scheinHinweis } from './bausteine.js';
 import { springe } from './karte.js';
 import { stueckZeigen } from './wildbret.js';
 import { geheZu } from './app.js';
@@ -49,7 +49,7 @@ export function ereignisFormular(id, vorgabe = {}) {
   const wild = () => !art.wild ? '' : f.elements.wild.value === '+' ? f.elements.andere.value : f.elements.wild.value;
 
   const pruefe = () => {
-    const zeit = f.elements.zeit.value, hi = art.schuss || a.art === 'ansitz' ? [intervallHinweis(hole('reviere', a.revierId) || r, zeit, { art: art.schuss ? 'schlecht' : 'mittel' })] : [];
+    const zeit = f.elements.zeit.value, rv = hole('reviere', a.revierId) || r, hi = art.schuss || a.art === 'ansitz' ? [scheinHinweis(rv, zeit, { wild: art.schuss ? wild() : '' }), intervallHinweis(rv, zeit, { art: art.schuss ? 'schlecht' : 'mittel' })] : [];
     if (!art.wild) { $('[data-hinweise]', f).innerHTML = hi.join(''); return; }
     const w = wild(), s = wildart(w);
     f.elements.andere.hidden = f.elements.wild.value !== '+';

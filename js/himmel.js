@@ -8,16 +8,38 @@ const dekl = (l, b) => Math.asin(Math.sin(b) * Math.cos(e) + Math.cos(b) * Math.
 const rekt = (l, b) => Math.atan2(Math.sin(l) * Math.cos(e) - Math.tan(b) * Math.sin(e), Math.cos(l));
 const zuDatum = j => new Date((j + 0.5 - J1970) * TAG);
 
-/** Sonnenauf- und -untergang für den Tag von `datum` */
-export function sonne(datum, lat, lng) {
+/** Sonnenauf- und -untergang für den Tag von `datum`; mit `hoehe` der Zeitpunkt, an dem die Sonne so viele Grad über dem Horizont steht */
+export function sonne(datum, lat, lng, hoehe = -0.833) {
   const mittag = new Date(datum); mittag.setHours(12, 0, 0, 0);
   const lw = -lng * r, phi = lat * r, d = tage(mittag), n = Math.round(d - 0.0009 - lw / (2 * Math.PI));
   const ds = 0.0009 + lw / (2 * Math.PI) + n, M = anomalie(ds), L = laengeS(M), dec = dekl(L, 0);
   const transit = x => J2000 + x + 0.0053 * Math.sin(M) - 0.0069 * Math.sin(2 * L);
-  const w = Math.acos((Math.sin(-0.833 * r) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec)));
+  const w = Math.acos((Math.sin(hoehe * r) - Math.sin(phi) * Math.sin(dec)) / (Math.cos(phi) * Math.cos(dec)));
   if (Number.isNaN(w)) return null;
   const unter = transit(0.0009 + (w + lw) / (2 * Math.PI) + n), mit = transit(ds);
   return { auf: zuDatum(2 * mit - unter), unter: zuDatum(unter) };
+}
+/** Büchsenlicht als Richtwert: bürgerliche Dämmerung, Sonne 6° unter dem Horizont. → {ab, auf, unter, bis} */
+export function licht(datum, lat, lng) {
+  const s = sonne(datum, lat, lng), d = sonne(datum, lat, lng, -6); return s && d && { ab: d.auf, auf: s.auf, unter: s.unter, bis: d.unter };
+}
+/** Höhe der Mondmitte über dem Horizont in Grad, vom Standort aus gesehen (mit den größten Bahnstörungen) */
+export function mondHoehe(zeit, lat, lng) {
+  const d = tage(zeit), L = 218.3165 + 13.17639648 * d, M = r * (134.9634 + 13.06499295 * d), F = r * (93.2721 + 13.22935024 * d), D = r * (297.8502 + 12.19074912 * d), S = r * (357.5291 + 0.98560028 * d);
+  const l = r * (L + 6.2888 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) + 0.6583 * Math.sin(2 * D) + 0.2136 * Math.sin(2 * M) - 0.1851 * Math.sin(S) - 0.1143 * Math.sin(2 * F) + 0.0588 * Math.sin(2 * D - 2 * M) + 0.0572 * Math.sin(2 * D - S - M) + 0.0533 * Math.sin(2 * D + M) + 0.0459 * Math.sin(2 * D - S) + 0.041 * Math.sin(M - S) - 0.0347 * Math.sin(D) - 0.0304 * Math.sin(S + M));
+  const b = r * (5.1281 * Math.sin(F) + 0.2806 * Math.sin(M + F) + 0.2777 * Math.sin(M - F) + 0.1732 * Math.sin(2 * D - F)), dist = 385001 - 20905 * Math.cos(M) - 3699 * Math.cos(2 * D - M) - 2956 * Math.cos(2 * D);
+  const w = r * (280.1470 + 360.9856235 * d) + lng * r - rekt(l, b), dec = dekl(l, b), phi = lat * r;
+  const hoch = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(w));
+  return (hoch - Math.asin(6378.14 / dist) * Math.cos(hoch)) / r;
+}
+/** Mondauf- und -untergänge zwischen zwei Zeitpunkten → [{auf: true|false, t}], oberer Rand am Horizont */
+export function mondZeiten(von, bis, lat, lng) {
+  const l = [], f = t => mondHoehe(new Date(t), lat, lng) + 0.833; let a = f(+von);
+  for (let t = +von; t < +bis; t += 6e5) {
+    const b = f(t + 6e5); if (a < 0 !== b < 0) { let u = t, o = t + 6e5; while (o - u > 2e4) { const m = (u + o) / 2; if (f(m) < 0 === a < 0) u = m; else o = m; } l.push({ auf: a < 0, t: new Date((u + o) / 2) }); }
+    a = b;
+  }
+  return l.filter(x => +x.t < +bis);
 }
 /** Nachtzeit nach § 19 Abs. 1 Nr. 4 BJagdG: ab 1½ Std. nach Sonnenuntergang bis 1½ Std. vor Sonnenaufgang */
 export function nachtzeit(zeit, lat, lng) {

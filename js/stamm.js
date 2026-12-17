@@ -75,6 +75,21 @@ export function jagdintervall(r, tag) {
   const offen = frei(t0), rand = s => { for (let n = s; Math.abs(n) <= 366; n += s) if (frei(plus(n)) !== offen) return plus(n - s); return ''; };
   return { offen, von: rand(-1), bis: rand(1) };
 }
+/** Jagderlaubnisscheine eines Reviers: r.scheine = [{id, nr, von, bis, wild: [], hinweis, bestaetigt}]. Grenztage zählen mit, ohne Wildarten ist alles frei.
+    → null ohne Scheine, sonst {stufe, grund, schein}; grund: 'ab', 'abgelaufen', 'unbestaetigt', 'wild', 'endet' oder 'gut' */
+export function scheinLage(r, tag, wild = '') {
+  const l = r?.scheine; if (!l?.length || !tag) return null;
+  const t = tag.slice(0, 10), da = l.filter(s => s.von <= t && t <= s.bis), frei = s => !wild || !s.wild?.length || s.wild.includes(wild), weg = (grund, schein) => ({ stufe: 'schlecht', grund, schein });
+  if (!da.length) {
+    const kommt = l.filter(s => s.von > t).sort((a, b) => a.von.localeCompare(b.von))[0];
+    return kommt ? weg('ab', kommt) : weg('abgelaufen', [...l].sort((a, b) => b.bis.localeCompare(a.bis))[0]);
+  }
+  const ok = da.filter(s => s.bestaetigt && frei(s)).sort((a, b) => b.bis.localeCompare(a.bis))[0];
+  if (!ok) { const n = da.find(s => !s.bestaetigt && frei(s)); return n ? weg('unbestaetigt', n) : weg('wild', da.find(s => s.bestaetigt) || da[0]); }
+  // Schließt ein weiterer bestätigter Schein an, endet nichts
+  const rest = Math.round((Date.parse(ok.bis) - Date.parse(t)) / 864e5), morgen = new Date(Date.parse(ok.bis) + 864e5).toISOString().slice(0, 10);
+  return rest <= 14 && !l.some(s => s.bestaetigt && frei(s) && s.von <= morgen && s.bis > ok.bis) ? { stufe: 'mittel', grund: 'endet', schein: ok, rest } : { stufe: 'gut', grund: 'gut', schein: ok };
+}
 /** „16.4“, „16.04.“ oder „16,4“ → '04-16'; null, wenn es den Tag nicht gibt */
 export function tagMonat(s) {
   const m = /^\s*(\d{1,2})\s*[.,\/ -]\s*(\d{1,2})\s*[.,]?\s*$/.exec(s || ''); if (!m) return null;

@@ -11,8 +11,8 @@ import { bewertungFormular, windUebersicht } from './bewertung.js';
 import { abgleichStarten, abgleichBlatt } from './abgleich.js';
 import * as wb from './wildbret.js';
 import { revierAuswertung, wildbretAuswertung, streckeCsv, verkaufCsv } from './auswertung.js';
-import { mehrSeite, menue, reviereBlatt, revierFormular, sicherungBlatt, sicherungFaellig, preiseBlatt, installieren } from './mehr.js';
-import { zeile, reiter, bilderLaden, revierKnoepfe, intervallHinweis } from './bausteine.js';
+import { scheinBestaetigen, mehrSeite, menue, reviereBlatt, revierFormular, sicherungBlatt, sicherungFaellig, preiseBlatt, installieren } from './mehr.js';
+import { zeile, reiter, bilderLaden, revierKnoepfe, intervallHinweis, scheinHinweis } from './bausteine.js';
 
 const TABS = [['karte', 'karte', 'Karte'], ['wetter', 'wetter', 'Wetter'], ['revier', 'buch', 'Revier'], ['neu', 'plus', 'Eintragen'], ['wildbret', 'truhe', 'Wildbret'], ['mehr', 'mehr', 'Mehr']];
 const z = { tab: 'karte', revier: 'tagebuch', wildbret: 'kammer', f: { tagebuch: {}, revierA: {}, truhe: {}, verkauf: {}, wildA: {} } };
@@ -29,7 +29,7 @@ function zeige() {
   const s = $('#seite'); if (z.tab === 'karte') { s.innerHTML = ''; return; }
   const r = aktivesRevier(); let t = '';
   if (z.tab === 'wetter') t = `<h2>Wetter</h2>${wetterSeite()}`;
-  if (z.tab === 'revier') t = `<h2>Revier</h2>${reiter('r', [['tagebuch', 'Tagebuch'], ['einrichtungen', 'Einrichtungen'], ['auswertung', 'Auswertung']], z.revier)}${z.revier === 'auswertung' ? '' : intervallHinweis(r)}${z.revier === 'tagebuch' ? tagebuch(z.f.tagebuch) : z.revier === 'einrichtungen' ? einrichtungenListe() : revierAuswertung(z.f.revierA)}`;
+  if (z.tab === 'revier') t = `<h2>Revier</h2>${reiter('r', [['tagebuch', 'Tagebuch'], ['einrichtungen', 'Einrichtungen'], ['auswertung', 'Auswertung']], z.revier)}${z.revier === 'auswertung' ? '' : scheinHinweis(r, undefined, { knopf: true }) + intervallHinweis(r)}${z.revier === 'tagebuch' ? tagebuch(z.f.tagebuch) : z.revier === 'einrichtungen' ? einrichtungenListe() : revierAuswertung(z.f.revierA)}`;
   if (z.tab === 'wildbret') t = `<h2>Wildbret</h2>${reiter('w', [['kammer', 'Kammer'], ['truhe', 'Truhe'], ['verkauf', 'Verkauf'], ['auswertung', 'Auswertung']], z.wildbret)}${{ kammer: () => wb.kammer(), truhe: () => wb.truhe(z.f.truhe), verkauf: () => wb.verkaufListe(z.f.verkauf), auswertung: () => wildbretAuswertung(z.f.wildA) }[z.wildbret]()}`;
   if (z.tab === 'mehr') t = `<h2>Mehr</h2>${mehrSeite()}`;
   s.innerHTML = `<div class="breite"><div class="reviere oben" role="group" aria-label="Revier wechseln">${revierKnoepfe()}</div>${t}</div>`; bilderLaden(s); wb.auswahlLeiste(); if (z.tab === 'wetter') wetterMitte(s);
@@ -62,6 +62,7 @@ function willkommen() {
 // ---------- Klicks auf den Seiten ----------
 const OEFFNE = { ereignis: ereignisZeigen, einrichtung: einrichtungZeigen, flaeche: flaecheZeigen, stueck: wb.stueckZeigen, packung: wb.packungZeigen, verkauf: wb.verkaufZeigen, menue };
 const TUE = {
+  scheinok: d => scheinBestaetigen(d.schein),
   neu: () => plus(), installieren, angebot: wb.angebotSchreiben, einrichtung: () => einrichtungFormular(), aeltere: () => { z.f.tagebuch.max = (z.f.tagebuch.max || 120) + 200; zeige(); },
   bewerten: () => bewertungFormular(), windueb: () => windUebersicht(z.tab === 'wetter' ? windJetzt() : undefined), windkarte: windAufKarte,
   stueckneu: () => wb.stueckFormular(), befund: d => wb.befund(d.st), zerlegen: d => wb.zerlegen(d.st), ganz: d => wb.verkaufFormular({ stueck: d.st }), preise: preiseBlatt,
@@ -97,7 +98,7 @@ async function los() {
   addEventListener('online', () => { karte.windHolen(true); seiteNeu('wetter'); }); document.addEventListener('visibilitychange', () => { if (!document.hidden) { karte.windHolen(); seiteNeu('wetter'); } });
   if ('serviceWorker' in navigator && (location.protocol === 'https:' || new URLSearchParams(location.search).has('sw'))) {
     const hatte = !!navigator.serviceWorker.controller; navigator.serviceWorker.register('sw.js').catch(() => {});
-    navigator.serviceWorker.addEventListener('controllerchange', () => { if (hatte) melde('Neue Version geladen. Beim nächsten Öffnen ist sie aktiv.'); });
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hatte) return; if (!blattOffen() && !document.body.classList.contains('modus') && !document.querySelector('dialog[open]')) return location.reload(); melde('Neue Version geladen. Beim nächsten Öffnen ist sie aktiv.'); });
   }
 }
 los();

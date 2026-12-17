@@ -1,7 +1,7 @@
 // Gemeinsame Bausteine: mitlaufende Blätter, Listenzeilen, Fotos, Ortsauswahl
 import { $, $$, h, sym, melde, blatt, frage, wahl, datum, heute } from './hilfen.js';
 import { beiAenderung, fotoHolen, fotoAufnehmen, fotosLoeschen, hole, imRevier, reviere, aktivesRevier } from './daten.js';
-import { EINRICHTUNGEN, jagdintervall } from './stamm.js';
+import { EINRICHTUNGEN, jagdintervall, scheinLage } from './stamm.js';
 import { abstand } from './geo.js';
 import { position, ortWaehlen, lage, grenzen } from './karte.js';
 
@@ -23,6 +23,26 @@ export const hinweis = (t, art = 'mittel') => `<p class="hinweis ${art}">${sym(a
 export const werte = paare => `<dl class="werte">${paare.filter(p => p && p[1] !== '' && p[1] != null && p[1] !== false).map(([a, b]) => `<div><dt>${h(a)}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
 export const reiter = (n, opt, w) => `<div class="reiter" role="tablist">${opt.map(([v, t]) => `<button type="button" role="tab" aria-selected="${v === w}" data-${n}="${v}">${h(t)}</button>`).join('')}</div>`;
 
+const scheinName = s => `Jagderlaubnisschein${s.nr ? ' ' + s.nr : ''}`;
+/** Kurzfassung für Listen und Windleiste, leer wenn nichts im Weg steht */
+export function scheinKurz(r, tag, wild) {
+  const l = scheinLage(r, tag, wild); if (l?.stufe !== 'schlecht') return '';
+  return { ab: `Schein erst ab ${datum(l.schein.von)}`, abgelaufen: 'Schein abgelaufen', unbestaetigt: 'Schein nicht bestätigt', wild: 'nicht im Schein' }[l.grund];
+}
+/** Hinweis zum Jagderlaubnisschein. immer: auch melden, wenn er gilt. knopf: Bestätigung gleich anbieten. */
+export function scheinHinweis(r, tag = heute(), { wild = '', immer, knopf } = {}) {
+  const l = scheinLage(r, tag, wild); if (!l || (l.stufe === 'gut' && !immer)) return '';
+  const s = l.schein, n = `<b>${h(scheinName(s))}</b>`, offen = !s.bestaetigt && l.grund !== 'abgelaufen';
+  const t = {
+    ab: `${n} gilt erst ab ${datum(s.von)}.${offen ? ' Deine Bestätigung an den Aussteller fehlt noch.' : ''}`,
+    abgelaufen: `${n} ist am ${datum(s.bis)} abgelaufen.`,
+    unbestaetigt: `${n} ist noch nicht als bestätigt eingetragen. Ohne deine Bestätigung an den Aussteller gilt er nicht.`,
+    wild: `<b>${h(wild)} ist nicht freigegeben.</b> ${h(scheinName(s))} gilt nur für ${h((s.wild || []).join(', '))}.`,
+    endet: `${n} endet ${l.rest ? `in ${l.rest} Tag${l.rest > 1 ? 'en' : ''}, am` : 'mit diesem Tag, dem'} ${datum(s.bis)}.`,
+    gut: `${n} gilt bis ${datum(s.bis)}${s.wild?.length ? ` für ${h(s.wild.join(', '))}` : ''}.`,
+  }[l.grund];
+  return hinweis(t + (s.hinweis && l.grund !== 'abgelaufen' ? ` ${h(s.hinweis)}` : '') + (knopf && offen && s.id ? `<button type="button" class="knopf" data-x="scheinok" data-schein="${h(s.id)}">Ist bestätigt</button>` : ''), l.stufe);
+}
 /** Hinweis zum Jagdintervall: Jagdruhe, oder das nahe Ende. immer: auch melden, wenn alles frei ist. */
 export function intervallHinweis(r, tag = heute(), { art = 'schlecht', immer } = {}) {
   const i = jagdintervall(r, tag); if (!i) return '';
