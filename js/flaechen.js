@@ -1,13 +1,10 @@
-// Grenzen und Flächen: zeichnen, ändern, aus Kartendateien übernehmen, ausgeben. Dazu „Ansitz heute“.
-import { $, $$, h, sym, melde, blatt, frage, feld, text, wahl, chips, zahl, zahlfeld, lies, datum, uhr, lokal, tageSeit, dateiAusgeben } from './hilfen.js';
+// Grenzen und Flächen: zeichnen, ändern, aus Kartendateien übernehmen, ausgeben.
+import { $, h, sym, melde, blatt, frage, feld, text, wahl, zahl, zahlfeld, lies, dateiAusgeben } from './hilfen.js';
 import { hole, imRevier, aktivesRevier, speichere, speichereAlle, loesche } from './daten.js';
 import { FLAECHEN, EINRICHTUNGEN } from './stamm.js';
-import { flaeche, laenge, kartendateiLesen, schwerpunkt, abstand } from './geo.js';
-import { sonne, mond } from './himmel.js';
-import { wetter, stunde } from './wetter.js';
-import { lebendig, zeile, werte, pille, hinweis, leer } from './bausteine.js';
-import { zeichnen, zeigeRevier, windEignung, springe } from './karte.js';
-import { ereignisseBei, einrichtungZeigen } from './einrichtungen.js';
+import { flaeche, laenge, kartendateiLesen, schwerpunkt } from './geo.js';
+import { lebendig, zeile, werte, hinweis, leer } from './bausteine.js';
+import { zeichnen, zeigeRevier } from './karte.js';
 import { geheZu } from './app.js';
 
 const masse = f => {
@@ -88,28 +85,4 @@ export async function kartendateiAusgeben() {
   const fl = imRevier('flaechen').map(f => { const s = FLAECHEN[f.art], linie = s.form === 'linie'; return `<Placemark><name>${h(f.name || s.n)}</name><description>${h(s.n)}</description><Style><LineStyle><color>${farbe(s.farbe)}</color><width>3</width></LineStyle><PolyStyle><fill>0</fill></PolyStyle></Style>${linie ? `<LineString><coordinates>${f.punkte.map(ll).join(' ')}</coordinates></LineString>` : `<Polygon><outerBoundaryIs><LinearRing><coordinates>${[...f.punkte, f.punkte[0]].map(ll).join(' ')}</coordinates></LinearRing></outerBoundaryIs></Polygon>`}</Placemark>`; });
   const ei = imRevier('einrichtungen').map(e => `<Placemark><name>${h(e.name || EINRICHTUNGEN[e.art].n)}</name><description>${h(EINRICHTUNGEN[e.art].n)}</description><Point><coordinates>${ll([e.lat, e.lng])}</coordinates></Point></Placemark>`);
   await dateiAusgeben(`Revier ${r.name.replace(/[\\/:*?"<>|]/g, '-')}.kml`, `<?xml version="1.0" encoding="UTF-8"?>\n<kml xmlns="http://www.opengis.net/kml/2.2"><Document><name>${h(r.name)}</name>${fl.join('')}${ei.join('')}</Document></kml>`, 'application/vnd.google-earth.kml+xml');
-}
-
-// ---------- Ansitz heute ----------
-export function ansitzHeute() {
-  const r = aktivesRevier(); if (!r) return melde('Bitte zuerst ein Revier anlegen.', 'fehler');
-  const jetzt = new Date(), morgen = new Date(+jetzt + 864e5), s0 = sonne(jetzt, ...r.mitte), s1 = sonne(morgen, ...r.mitte);
-  const abends = new Date(+s0.unter - 36e5), frueh = new Date(+s1.auf), zeiten = { jetzt, abend: abends, frueh }; let wann = jetzt < abends ? 'abend' : 'frueh', w = null, geladen = false;
-  const b = lebendig({ titel: 'Ansitz planen', klasse: 'halb' }, () => {
-    const t = zeiten[wann], s = sonne(t, ...r.mitte), m = mond(t), st = stunde(w, t);
-    const sitze = imRevier('einrichtungen').filter(e => EINRICHTUNGEN[e.art]?.sitz).map(e => {
-      const l = ereignisseBei(e), an = l.filter(x => x.art === 'ansitz' || x.art === 'erlegung'), zuletzt = an[0] && tageSeit(an[0].zeit), wild = l.filter(x => x.art === 'sichtung' && tageSeit(x.zeit) <= 60).length, wi = windEignung(e, st?.wind);
-      const punkte = (wi === 'gut' ? 40 : wi === 'mittel' ? 15 : wi === 'schlecht' ? -60 : 0) + Math.min(wild, 4) * 8 + (zuletzt == null ? 8 : zuletzt < 3 ? -20 : zuletzt < 7 ? -5 : 8) - (e.zustand === 'gesperrt' ? 500 : e.zustand === 'mangel' ? 10 : 0);
-      const gr = [wi === 'gut' ? 'Wind passt' : wi === 'mittel' ? 'Wind grenzwertig' : wi === 'schlecht' ? 'Wind ungünstig' : st ? 'Windrichtung nicht hinterlegt' : '', wild ? `${wild} Sichtung${wild > 1 ? 'en' : ''} in 60 Tagen` : '', zuletzt == null ? 'noch kein Ansitz eingetragen' : zuletzt <= 0 ? 'heute besetzt' : `zuletzt vor ${zuletzt} Tag${zuletzt > 1 ? 'en' : ''} besetzt`, e.zustand === 'gesperrt' ? 'gesperrt' : e.zustand === 'mangel' ? 'Mangel gemeldet' : ''].filter(Boolean);
-      return { e, punkte, gr, wi };
-    }).sort((a, c) => c.punkte - a.punkte);
-    return `${chips('wann', [['jetzt', 'Jetzt'], ['abend', jetzt < s0.unter ? 'Heute Abend' : 'Heute Abend (vorbei)'], ['frueh', 'Morgen früh']], wann)}
-      <div class="wetter">${st ? `<span class="pfeil" style="transform:rotate(${st.grad + 180}deg)">${sym('pfeil', 30)}</span><div><b>Wind aus ${st.wind}, ${Math.round(st.kmh)} km/h</b><small>Böen ${Math.round(st.boe)} km/h · ${Math.round(st.temp)} °C · ${h(st.text)} · Regenrisiko ${st.regen ?? 0} %</small></div>` : `<div><b>${geladen ? 'Kein Wetter verfügbar' : 'Wetter wird geladen …'}</b><small>${geladen ? 'Ohne Empfang zeigt die Liste nur Sichtungen und Ruhezeiten.' : ''}</small></div>`}</div>
-      ${w?.veraltet ? hinweis(`Wetter vom ${datum(lokal(new Date(w.geholt)))}, ${uhr(new Date(w.geholt))} Uhr. Gerade ist kein neuer Stand abrufbar.`) : ''}
-      ${werte([['Sonne', `${uhr(s.auf)} bis ${uhr(s.unter)} Uhr`], ['Gesetzliche Nachtzeit', `ab ${uhr(new Date(+s.unter + 54e5))}, bis ${uhr(new Date(+s.auf - 54e5))} Uhr`], ['Mond', `${h(m.name)}, ${Math.round(m.hell * 100)} %`]])}
-      <h3>Welcher Sitz?</h3>${sitze.length ? `<div class="liste">${sitze.slice(0, 12).map(x => zeile({ id: x.e.id, art: 'einrichtung', symbol: EINRICHTUNGEN[x.e.art].symbol, titel: x.e.name || EINRICHTUNGEN[x.e.art].n, unter: x.gr.map(h).join(' · '), marke: x.wi ? pille({ gut: '✓ gut', mittel: '~ mäßig', schlecht: '✕ schlecht' }[x.wi], x.wi) : '' })).join('')}</div><p class="still">Reihenfolge nach Wind, Sichtungen der letzten 60 Tage und Ruhezeit seit dem letzten Ansitz. Je mehr du einträgst, desto besser wird sie.</p>` : leer('kanzel', 'Noch keine Sitze eingetragen', 'Trage Kanzeln und Leitern mit ihren Windrichtungen ein, dann siehst du hier, wo es heute passt.')}`;
-  });
-  b.el.addEventListener('change', e => { if (e.target.name === 'wann') { wann = e.target.value; b.neu(); } });
-  b.el.addEventListener('click', e => { const z = e.target.closest('.zeile'); if (z) einrichtungZeigen(z.dataset.id); });
-  wetter(r).then(x => { w = x; geladen = true; if (b.el.isConnected) b.neu(); });
 }

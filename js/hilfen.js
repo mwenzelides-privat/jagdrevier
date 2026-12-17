@@ -54,6 +54,7 @@ const S = {
   teilen: '<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v7h14v-7"/>', laden: '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/>', diagramm: '<path d="M4 20h16M7 20v-7m5 7V6m5 14v-10"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/>',
   euro: '<path d="M18 6.500A7 7 0 1 0 18 17.500M4 10.500h9M4 13.500h9"/>', kalender: '<path d="M4 6h16v14H4zM4 10h16M8 3v5m8-5v5"/>', einst: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   frage: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700m0 3v.1"/>',
+  wolke: '<path d="M7 18.500a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 8.800a4.900 4.900 0 0 1-.500 9.700H7Z"/>', stern: '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8L12 3.500Z"/>',
   ok: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', warn: '<path d="M12 4 2.500 20h19L12 4Zm0 6v5m0 2.500v.1"/>', messen: '<path d="m3 16 13-13 5 5L8 21zM8 11l2 2m1-5 2 2m1-5 2 2"/>', muell: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>', messer: '<path d="M3 21l7-7M9 13 18.500 3.500c2 2.500 1.500 6-1 8.500L13 16.500 9 13Z"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/>',
 };
 export const sym = (n, g = 22) => `<svg class="sym" width="${g}" height="${g}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.900" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${S[n] || S.pin}</svg>`;

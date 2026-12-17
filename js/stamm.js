@@ -101,6 +101,7 @@ export const FLAECHEN = {
 };
 
 export const WIND = ['N', 'NO', 'O', 'SO', 'S', 'SW', 'W', 'NW'];
+export const WINDLANG = { N: 'Nord', NO: 'Nordost', O: 'Ost', SO: 'Südost', S: 'Süd', SW: 'Südwest', W: 'West', NW: 'Nordwest' };
 export const windName = grad => WIND[Math.round(((grad % 360) + 360) % 360 / 45) % 8];
 
 // Teilstücke beim Zerlegen. knochen: 1 = mit oder ohne Knochen möglich

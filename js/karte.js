@@ -1,9 +1,11 @@
 // Revierkarte (Leaflet, liegt lokal in lib/). Amtliche Karten der Bayerischen Vermessungsverwaltung.
 import { $, $$, h, sym, melde, blatt, ebene, frage, wahl, chips, zahl, datum, tageSeit, jagdjahr, heute, lokal } from './hilfen.js';
 import { D, alle, hole, imRevier, aktivesRevier, reviere, einst, setzeEinst, speichere } from './daten.js';
-import { EINRICHTUNGEN, EREIGNISSE, FLAECHEN, WIND } from './stamm.js';
+import { EINRICHTUNGEN, EREIGNISSE, FLAECHEN } from './stamm.js';
 import { abstand, flaeche, laenge, innen, randabstand, kreuztSich } from './geo.js';
 import { wetter, stunde } from './wetter.js';
+import { eignung, ZEICHEN } from './eignung.js';
+import { revierKnoepfe } from './bausteine.js';
 
 const L = window.L;
 const bvv = l => (z, x, y) => `https://wmtsod${(x + y) % 9 + 1}.bayernwolke.de/wmts/${l}/smerc/${z}/${x}/${y}`;
@@ -40,7 +42,7 @@ export function starten(a) {
   karte = L.map('karte', { zoomControl: false, attributionControl: true, maxZoom: 21, minZoom: 5, tapHold: true, zoomSnap: 0.5 });
   karte.attributionControl.setPrefix(''); L.control.scale({ imperial: false, position: 'bottomleft' }).addTo(karte);
   karte.createPane('maske').style.zIndex = 350;
-  for (const g of ['flaechen', 'ereignisse', 'einrichtungen', 'zeichnung']) gruppe[g] = L.layerGroup().addTo(karte);
+  for (const g of ['flaechen', 'wind', 'ereignisse', 'einrichtungen', 'zeichnung']) gruppe[g] = L.layerGroup().addTo(karte);
   karte.setView([48.9, 11.5], 7);
   karte.on('contextmenu', e => { if (!modus) aktionen.ortsmenue([e.latlng.lat, e.latlng.lng]); });
   karte.on('dragstart', () => { folgen = false; ortungsKnopf(); });
@@ -48,7 +50,7 @@ export function starten(a) {
   const klein = () => karte.getContainer().classList.toggle('klein', karte.getZoom() < 15.5);
   karte.on('zoomend', klein); klein();
   $('#k-ebenen').onclick = ebenenBlatt; $('#k-ort').onclick = ortungUmschalten; $('#k-messen').onclick = messen;
-  $('#k-revier').onclick = () => aktionen.revierWahl(); $('#k-wind').onclick = () => aktionen.ansitz();
+  $('#k-reviere').onclick = e => { const k = e.target.closest('[data-revier]'); if (k) aktionen.revier(k.dataset.revier); }; $('#k-wind').onclick = () => aktionen.wind();
   grundkarte(); zeichne();
 }
 export const groesse = () => karte?.invalidateSize();
@@ -68,14 +70,28 @@ function grundkarte() {
 export const grenzen = rid => imRevier('flaechen', rid).filter(f => f.art === 'grenze' && !f.loch);
 export const sperren = rid => imRevier('flaechen', rid).filter(f => f.art === 'sperre' || f.loch);
 
-/** Passt der Wind (Richtung, aus der er kommt) zu diesem Sitz? */
-export function windEignung(e, wind) {
-  if (!wind || !e.wind?.length) return null;
-  if (e.wind.includes(wind)) return 'gut';
-  const i = WIND.indexOf(wind);
-  return e.wind.some(w => [1, 7].includes((WIND.indexOf(w) - i + 8) % 8)) ? 'mittel' : 'schlecht';
+// ---------- Wind auf der Karte ----------
+let windPlan = null;
+/** Zeigt den Wind dieser Vorhersagestunde im Revier; null schaltet die Anzeige aus */
+export function windZeigen(s) { windPlan = s; zeichne(); }
+const FAHNE = { gut: '#2fbf6b', mittel: '#ffab2e', schlecht: '#ff4a3d' };
+const versetzt = ([lat, lng], grad, m) => { const w = grad * Math.PI / 180; return [lat + Math.cos(w) * m / 111320, lng + Math.sin(w) * m / (111320 * Math.cos(lat * Math.PI / 180))]; };
+function windZeichnen() {
+  gruppe.wind.clearLayers(); const s = windPlan; if (!s) return;
+  const zu = s.grad + 180, weit = 150 + Math.min(s.kmh, 20) * 10, breit = s.guete ? 40 : 18;
+  // Witterungsfahne: dorthin trägt der Wind deinen Geruch
+  for (const e of imRevier('einrichtungen')) {
+    if (!EINRICHTUNGEN[e.art]?.sitz || e.zustand === 'gesperrt') continue;
+    const p = [e.lat, e.lng], bogen = Array.from({ length: 9 }, (_, i) => versetzt(p, zu - breit + i * breit / 4, weit)), f = FAHNE[eignung(e, s.wind)?.stufe] || '#fff';
+    L.polygon([p, ...bogen], { color: f, weight: 1.5, opacity: 0.8, fillColor: f, fillOpacity: 0.28, interactive: false }).addTo(gruppe.wind);
+  }
+  const g = grenzen(), pfeil = p => L.marker(p, { interactive: false, keyboard: false, icon: L.divIcon({ className: 'windpfeil', iconSize: [34, 34], html: `<i style="transform:rotate(${zu}deg)">${sym('pfeil', 34)}</i>` }) }).addTo(gruppe.wind);
+  if (!g.length) return pfeil(aktivesRevier().mitte);
+  const b = L.latLngBounds(g.flatMap(f => f.punkte)), m = Math.max(abstand([b.getSouth(), b.getWest()], [b.getNorth(), b.getWest()]), abstand([b.getSouth(), b.getWest()], [b.getSouth(), b.getEast()])) / 7;
+  const dLat = m / 111320, dLng = m / (111320 * Math.cos(b.getCenter().lat * Math.PI / 180)); let n = 0;
+  for (let y = b.getSouth() + dLat / 2, r = 0; y < b.getNorth(); y += dLat, r++) for (let x = b.getWest() + dLng * (r % 2 ? 1 : 0.5); x < b.getEast(); x += dLng) if (g.some(f => innen([y, x], f.punkte))) { pfeil([y, x]); n++; }
+  if (!n) pfeil([b.getCenter().lat, b.getCenter().lng]);
 }
-const ZEICHEN = { gut: '✓', mittel: '~', schlecht: '✕' };
 
 const marke = (pos, klasse, farbe, symbol, name, extra = '', beiKlick, weg = [0, 0]) => {
   const m = L.marker(pos, { keyboard: true, title: name, alt: name, icon: L.divIcon({ className: 'marke ' + klasse, iconSize: [32, 32], iconAnchor: [16 - weg[0], 16 - weg[1]], html: `<span style="--f:${farbe}">${sym(symbol, 20)}</span>${extra}` }) });
@@ -92,10 +108,11 @@ let windJetzt = null;
 export async function zeichne() {
   if (!karte) return;
   const r = aktivesRevier(), a = ansicht();
-  $('#k-revier span').textContent = r ? r.name : 'Revier anlegen';
+  $('#k-reviere').innerHTML = revierKnoepfe();
   for (const g of ['flaechen', 'ereignisse', 'einrichtungen']) gruppe[g].clearLayers();
   if (!r) return;
-  if (zeigtRevier !== r.id) { zeigtRevier = r.id; windJetzt = null; zeigeRevier(); windHolen(); }
+  if (zeigtRevier !== r.id) { zeigtRevier = r.id; windJetzt = null; zeigeRevier(); windHolen(); if (windPlan) { windPlan = null; aktionen.windNeu(); } }
+  windZeichnen();
   const g = grenzen();
   if (g.length) L.polygon([[[85, -180], [85, 180], [-85, 180], [-85, -180]], ...g.map(f => f.punkte)], { pane: 'maske', stroke: false, fillColor: '#0b1410', fillOpacity: 0.34, interactive: false }).addTo(gruppe.flaechen);
   for (const f of imRevier('flaechen').sort((x, y) => (x.art === 'grenze') - (y.art === 'grenze'))) {
@@ -118,8 +135,8 @@ export async function zeichne() {
     marke([e.lat, e.lng], 'ereignis', s.farbe, s.symbol, `${s.n}${e.wildart ? ' ' + e.wildart : ''}, ${datum(e.zeit)}`, '', () => aktionen.ereignis(e.id)).addTo(gruppe.ereignisse);
   }
   if (a.einrichtungen) for (const e of imRevier('einrichtungen')) {
-    const s = EINRICHTUNGEN[e.art] || EINRICHTUNGEN.sonst, w = a.wind && s.sitz ? windEignung(e, windJetzt?.wind) : null;
-    const extra = (w ? `<b class="ampel ${w}">${ZEICHEN[w]}</b>` : e.zustand && e.zustand !== 'gut' ? '<b class="ampel schlecht">!</b>' : '') + (e.name ? `<em>${h(e.name)}</em>` : '');
+    const s = EINRICHTUNGEN[e.art] || EINRICHTUNGEN.sonst, w = s.sitz && (windPlan || a.wind) ? eignung(e, (windPlan || windJetzt)?.wind)?.stufe : null;
+    const extra = (w && e.zustand !== 'gesperrt' ? `<b class="ampel ${w}">${ZEICHEN[w]}</b>` : e.zustand && e.zustand !== 'gut' ? '<b class="ampel schlecht">!</b>' : '') + (e.name ? `<em>${h(e.name)}</em>` : '');
     marke([e.lat, e.lng], 'einrichtung', '#173f2d', s.symbol, e.name || s.n, extra, () => aktionen.einrichtung(e.id)).addTo(gruppe.einrichtungen);
   }
   ortsAnzeige();
@@ -127,14 +144,17 @@ export async function zeichne() {
 export function zeigeRevier() {
   const r = aktivesRevier(); if (!r) return;
   const p = grenzen().flatMap(f => f.punkte), q = p.length ? p : imRevier('einrichtungen').map(e => [e.lat, e.lng]);
-  if (q.length > 1) karte.fitBounds(q, { padding: [30, 30], maxZoom: 17 }); else karte.setView(q[0] || r.mitte, q.length ? 16 : r.zoom || 13);
+  const unten = document.body.classList.contains('windan') ? $('#windleiste').offsetHeight + 40 : 30; // über der Windleiste bleiben
+  if (q.length > 1) karte.fitBounds(q, { paddingTopLeft: [30, unten > 30 ? 70 : 30], paddingBottomRight: [30, unten], maxZoom: 17 }); else karte.setView(q[0] || r.mitte, q.length ? 16 : r.zoom || 13);
 }
+/** Ist das ganze Revier zu sehen? Dann darf die Windansicht den Ausschnitt anpassen, sonst bleibt er stehen. */
+export function revierImBlick() { const p = grenzen().flatMap(f => f.punkte); return !p.length || karte.getBounds().contains(L.latLngBounds(p)); }
 export async function windHolen(frisch) {
   const r = aktivesRevier(); if (!r) return;
   const w = await wetter(r, frisch), s = stunde(w, new Date());
   if (aktivesRevier()?.id !== r.id) return;
   const vorher = windJetzt?.wind; windJetzt = s;
-  $('#k-wind').innerHTML = s ? `${sym('wind', 18)}<b>${s.wind}</b> ${Math.round(s.kmh)} km/h · ${Math.round(s.temp)}°` : `${sym('wind', 18)} Ansitz`;
+  $('#k-wind').innerHTML = s ? `${sym('wind', 18)}<b>${s.wind}</b> ${Math.round(s.kmh)} km/h · ${Math.round(s.temp)}°` : `${sym('wind', 18)} Wind`;
   if (ansicht().wind && vorher !== s?.wind) zeichne();
 }
 
@@ -250,7 +270,7 @@ function ebenenBlatt() {
   const b = blatt({ titel: 'Karte und Ebenen', klasse: 'halb', inhalt: `<form>
     <h3>Kartengrundlage</h3>${chips('karte', Object.entries(KARTEN).map(([k, v]) => [k, v.n]), a.karte)}
     <h3>Amtliche Grenzen</h3>${schalter('flur', 'Flurstücke', a.flur, 'sichtbar ab Zoomstufe 15, nur Bayern')}${schalter('gemarkung', 'Gemarkungsgrenzen', a.gemarkung)}
-    <h3>Revier</h3>${schalter('einrichtungen', 'Einrichtungen', a.einrichtungen)}${schalter('wind', 'Wind-Ampel an den Sitzen', a.wind, 'vergleicht den aktuellen Wind mit den hinterlegten Windrichtungen')}${schalter('wege', 'Forst- und Rückewege', a.wege)}${schalter('ereignisse', 'Ereignisse', a.ereignisse)}
+    <h3>Revier</h3>${schalter('einrichtungen', 'Einrichtungen', a.einrichtungen)}${schalter('wind', 'Wind-Ampel an den Sitzen', a.wind, 'auch ohne Windansicht: passt der aktuelle Wind zu deinen Bewertungen?')}${schalter('wege', 'Forst- und Rückewege', a.wege)}${schalter('ereignisse', 'Ereignisse', a.ereignisse)}
     <div class="zwei"><label class="feld"><span>Zeitraum</span>${wahl('zeitraum', [['30', 'Letzte 30 Tage'], ['90', 'Letzte 90 Tage'], ['365', 'Letzte 12 Monate'], ['jj', 'Aktuelles Jagdjahr'], ['alle', 'Alle']], a.zeitraum)}</label>
     <label class="feld"><span>Wildart</span>${wahl('wild', [['', 'Alle'], ...arten], a.wild)}</label></div></form>
     <button type="button" class="knopf breit" id="k-offline">${sym('laden')} Karte für unterwegs speichern</button>` });

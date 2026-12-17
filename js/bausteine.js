@@ -1,6 +1,6 @@
 // Gemeinsame Bausteine: mitlaufende Blätter, Listenzeilen, Fotos, Ortsauswahl
 import { $, $$, h, sym, melde, blatt, frage, wahl } from './hilfen.js';
-import { beiAenderung, fotoHolen, fotoAufnehmen, fotosLoeschen, hole, imRevier } from './daten.js';
+import { beiAenderung, fotoHolen, fotoAufnehmen, fotosLoeschen, hole, imRevier, reviere, aktivesRevier } from './daten.js';
 import { EINRICHTUNGEN } from './stamm.js';
 import { abstand } from './geo.js';
 import { position, ortWaehlen, lage, grenzen } from './karte.js';
@@ -10,7 +10,8 @@ export function lebendig(opt, f, nachher) {
   let ab;
   const b = blatt({ ...opt, inhalt: '', beiZu: () => { ab?.(); opt.beiZu?.(); } }), i = $('.inhalt', b.el);
   const neu = () => { const t = f(); if (t == null) { ab?.(); b.schliessen(); return; } i.innerHTML = t; bilderLaden(i); nachher?.(b.el); };
-  ab = beiAenderung(neu); neu();
+  // Kommt ein Abgleich dazwischen, bleiben angefangene Eingaben stehen
+  ab = beiAenderung(() => { if (!(b.geaendert && $('form', i))) neu(); }); neu();
   return Object.assign(b, { neu });
 }
 export const zeile = ({ id, art = '', symbol, farbe, titel, unter = '', rechts = '', klasse = '', marke = '' }) =>
@@ -21,6 +22,19 @@ export const hinweis = (t, art = 'mittel') => `<p class="hinweis ${art}">${sym(a
 /** [[Name, HTML], …]; leere, falsche und fehlende Werte fallen weg */
 export const werte = paare => `<dl class="werte">${paare.filter(p => p && p[1] !== '' && p[1] != null && p[1] !== false).map(([a, b]) => `<div><dt>${h(a)}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
 export const reiter = (n, opt, w) => `<div class="reiter" role="tablist">${opt.map(([v, t]) => `<button type="button" role="tab" aria-selected="${v === w}" data-${n}="${v}">${h(t)}</button>`).join('')}</div>`;
+
+// ---------- Revierwechsel ----------
+/** „Pirschbezirk Nord“ → „Nord“, solange das eindeutig bleibt */
+function kurzname(r, l) {
+  const k = x => x.name.replace(/^(Pirschbezirk|Jagdrevier|Revier|Jagdbogen|Gemeindejagd|Eigenjagd)\s+/i, '');
+  return l.filter(x => k(x) === k(r)).length > 1 ? r.name : k(r);
+}
+/** Ein Knopf je Revier, überall gleich. Antippen wechselt, das aktive Revier führt zur Karte. Ab vier Revieren gibt es eine Liste. */
+export function revierKnoepfe() {
+  const l = reviere(), a = aktivesRevier(); if (!a) return `<button type="button" data-revier="">${sym('karte', 20)}<span>Revier anlegen</span></button>`;
+  const z = l.length > 3 ? [a] : l;
+  return z.map(r => `<button type="button" data-revier="${h(r.id)}" aria-pressed="${r.id === a.id}" aria-label="${h(r.name)} auf der Karte zeigen">${l.length === 1 || z.length === 1 ? sym('karte', 20) : ''}<span>${h(l.length === 1 ? r.name : kurzname(r, l))}</span></button>`).join('') + (l.length > 3 ? `<button type="button" data-revier="" aria-label="Anderes Revier wählen">${sym('mehr', 20)}</button>` : '');
+}
 
 // ---------- Fotos ----------
 const urls = new Map();

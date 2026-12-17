@@ -1,13 +1,14 @@
 // Reviertagebuch: Sichtungen, Schüsse, Erlegungen und alles andere
 import { $, h, sym, melde, blatt, frage, feld, text, zahlfeld, wahl, chips, datum, uhr, zeitpunkt, lokal, lies, kg, gruppiere, uid } from './hilfen.js';
 import { hole, imRevier, aktivesRevier, speichereAlle, alle, einst, setzeEinst, naechsteNummer, packungenVon, fotosLoeschen } from './daten.js';
-import { EREIGNISSE, WILDARTEN, wildart, jagdzeitOffen } from './stamm.js';
+import { EREIGNISSE, EINRICHTUNGEN, WILDARTEN, wildart, jagdzeitOffen } from './stamm.js';
 import { nachtzeit, mond } from './himmel.js';
 import { wetter, stunde } from './wetter.js';
 import { lebendig, zeile, leer, pille, hinweis, werte, bilder, fotoFeld, fotosAn, ortFeld, ortAn } from './bausteine.js';
 import { springe } from './karte.js';
 import { stueckZeigen } from './wildbret.js';
 import { geheZu } from './app.js';
+import { bewertungFormular } from './bewertung.js';
 
 // Schalenwild ohne Schwarzwild: nachts nicht jagdbar (§ 19 Abs. 1 Nr. 4 BJagdG)
 const NACHTVERBOT = ['Rehwild', 'Rotwild', 'Damwild', 'Sikawild', 'Gamswild', 'Muffelwild'];
@@ -106,6 +107,8 @@ export function ereignisFormular(id, vorgabe = {}) {
     if (art.schuss && !id) { if (e.waffe !== einst('waffe', '')) await setzeEinst('waffe', e.waffe); if (e.erleger !== einst('erleger', '')) await setzeEinst('erleger', e.erleger); }
     await b.schliessen();
     melde(`${art.n} gespeichert.${!st && d.kammer ? ' Das Stück ist in der Wildkammer.' : ''}`);
+    // Nach jedem Ansitz gleich den Sitz bewerten; „Zurück“ überspringt es
+    if (a.art === 'ansitz' && !id && EINRICHTUNGEN[hole('einrichtungen', e.einrichtungId)?.art]?.sitz) bewertungFormular(null, { einrichtungId: e.einrichtungId, zeit: e.zeit, ereignisId: e.id });
     if (k.dataset.ok === 'weiter') ereignisFormular(null, { art: 'sichtung', zeit: e.zeit, lat: e.lat, lng: e.lng, einrichtungId: e.einrichtungId });
   };
 }

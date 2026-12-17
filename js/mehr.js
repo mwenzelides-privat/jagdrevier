@@ -7,7 +7,10 @@ import { flaechenListe, flaecheZeigen, flaecheArtWaehlen, kartendateiHolen, kart
 import { kundenListe, kundeFormular } from './wildbret.js';
 import { mitte, zeigeRevier, ortWaehlen } from './karte.js';
 import { VERSION, STAND } from './version.js';
+import { ansitzPlan } from './wind.js';
+import { windUebersicht } from './bewertung.js';
 import { geheZu } from './app.js';
+import { abgleichBlatt, abgleichText, abgleichZuletzt } from './abgleich.js';
 
 /** Chrome und Edge bieten die Installation an, wenn die App über https oder localhost läuft */
 export const installAngebot = { da: null };
@@ -17,19 +20,19 @@ export async function installieren() { const a = installAngebot.da; if (!a) retu
 const anzahlDaten = () => alle('einrichtungen').length + alle('ereignisse').length + alle('stuecke').length + alle('verkaeufe').length;
 /** Text der Sicherungs-Erinnerung oder '' */
 export function sicherungFaellig() {
-  if (anzahlDaten() < 5) return ''; const s = einst('gesichert');
+  if (anzahlDaten() < 5 || Date.now() - abgleichZuletzt() < 30 * 864e5) return ''; const s = einst('gesichert');
   return !s ? 'Deine Daten sind noch nie gesichert worden.' : tageSeit(s) > 30 ? `Die letzte Sicherung ist ${tageSeit(s)} Tage alt.` : '';
 }
 export function mehrSeite() {
   const r = aktivesRevier(), s = sicherungFaellig();
   return `${s ? hinweis(`${s} <button type="button" class="link" data-m="sicherung">Jetzt sichern</button>`) : ''}
-    <h3>Revier</h3><div class="liste">${[['reviere', 'karte', 'Reviere', `${reviere().length} angelegt${r ? `, aktiv: ${h(r.name)}` : ''}`], ['grenzen', 'stift', 'Grenzen und Flächen', r ? `${imRevier('flaechen').length} eingezeichnet` : ''], ['jagdzeiten', 'kalender', 'Jagdzeiten Bayern', 'Was ist heute frei?']].map(m).join('')}</div>
+    <h3>Revier</h3><div class="liste">${[['wetter', 'wind', 'Wetter und Ansitz', 'Vorhersage für 7 Tage, beste Sitze'], ['windueb', 'kanzel', 'Windübersicht', 'Welcher Sitz bei welchem Wind'], ['reviere', 'karte', 'Reviere', `${reviere().length} angelegt${r ? `, aktiv: ${h(r.name)}` : ''}`], ['grenzen', 'stift', 'Grenzen und Flächen', r ? `${imRevier('flaechen').length} eingezeichnet` : ''], ['jagdzeiten', 'kalender', 'Jagdzeiten Bayern', 'Was ist heute frei?']].map(m).join('')}</div>
     <h3>Wildbret</h3><div class="liste">${[['preise', 'euro', 'Preise', preise().gruppen.map(g => h(g.name)).join(', ')], ['kunden', 'person', 'Kunden', `${alle('kunden').length} angelegt`], ['lager', 'truhe', 'Lagerorte und Haltbarkeit', '']].map(m).join('')}</div>
-    <h3>App</h3><div class="liste">${[['sicherung', 'laden', 'Sicherung und Datenübernahme', einst('gesichert') ? `zuletzt ${datum(einst('gesichert'))}` : 'noch nie gesichert'], ['einst', 'einst', 'Einstellungen', 'Nachtansicht, Erleger, Waffe']].map(m).join('')}</div>
+    <h3>App</h3><div class="liste">${[['abgleich', 'wolke', 'Abgleich Handy und PC', h(abgleichText())], ['sicherung', 'laden', 'Sicherung und Datenübernahme', einst('gesichert') ? `zuletzt ${datum(einst('gesichert'))}` : 'noch nie gesichert'], ['einst', 'einst', 'Einstellungen', 'Nachtansicht, Erleger, Waffe']].map(m).join('')}</div>
     ${installAngebot.da ? `<button type="button" class="knopf haupt breit" data-x="installieren">${sym('laden', 20)} Als App auf diesem Gerät installieren</button>` : ''}<p class="still mitte">Jagdrevier · Version ${VERSION} vom ${STAND}</p>`;
 }
 const m = ([id, symbol, titel, unter]) => zeile({ id, art: 'menue', symbol, titel, unter });
-export const menue = id => ({ reviere: reviereBlatt, grenzen: grenzenBlatt, jagdzeiten, preise: preiseBlatt, kunden: kundenBlatt, lager: lagerBlatt, sicherung: sicherungBlatt, einst: einstBlatt })[id]?.();
+export const menue = id => ({ wetter: () => ansitzPlan(), windueb: () => windUebersicht(), reviere: reviereBlatt, grenzen: grenzenBlatt, jagdzeiten, preise: preiseBlatt, kunden: kundenBlatt, lager: lagerBlatt, sicherung: sicherungBlatt, abgleich: abgleichBlatt, einst: einstBlatt })[id]?.();
 
 // ---------- Reviere ----------
 export function reviereBlatt() {
@@ -52,7 +55,7 @@ export function revierFormular(id) {
   };
   const w = $('[data-weg]', b.el); if (w) w.onclick = async () => {
     const n = imRevier('einrichtungen', id).length + imRevier('ereignisse', id).length + imRevier('flaechen', id).length; if (!(await frage('Revier löschen?', n ? `„${r.name}“ mit ${n} Einträgen (Grenzen, Einrichtungen, Ereignisse) wird gelöscht. Wildkammer und Verkäufe bleiben.` : `„${r.name}“ wird gelöscht.`, 'Löschen'))) return;
-    await b.schliessen(); await speichereAlle([['reviere', { ...r, geloescht: true }], ...['einrichtungen', 'ereignisse', 'flaechen'].flatMap(t => imRevier(t, id).map(x => [t, { ...x, geloescht: true }]))]); melde('Revier gelöscht.');
+    await b.schliessen(); await speichereAlle([['reviere', { ...r, geloescht: true }], ...['einrichtungen', 'ereignisse', 'flaechen', 'bewertungen'].flatMap(t => imRevier(t, id).map(x => [t, { ...x, geloescht: true }]))]); melde('Revier gelöscht.');
   };
 }
 function grenzeAnbieten() {
@@ -105,7 +108,7 @@ function lagerBlatt() {
 
 // ---------- Sicherung ----------
 export function sicherungBlatt() {
-  const b = lebendig({ titel: 'Sicherung und Datenübernahme', klasse: 'halb' }, () => `<p>Alle Daten liegen nur auf diesem Gerät. Geht es verloren oder leerst du die Browserdaten, sind sie ohne Sicherung weg.</p>${sicherungFaellig() ? hinweis(sicherungFaellig()) : einst('gesichert') ? hinweis(`Zuletzt gesichert am ${datum(einst('gesichert'))}.`, 'gut') : ''}
+  const b = lebendig({ titel: 'Sicherung und Datenübernahme', klasse: 'halb' }, () => `<p>${abgleichZuletzt() ? 'Deine Daten liegen auf diesem Gerät und durch den Abgleich auch in deinem Google Drive. Eine Sicherung bewahrt zusätzlich einen festen Stand auf.' : 'Alle Daten liegen nur auf diesem Gerät. Geht es verloren oder leerst du die Browserdaten, sind sie ohne Sicherung weg.'}</p>${sicherungFaellig() ? hinweis(sicherungFaellig()) : einst('gesichert') ? hinweis(`Zuletzt gesichert am ${datum(einst('gesichert'))}.`, 'gut') : ''}
     <button type="button" class="knopf haupt breit" data-s="1">${sym('laden', 20)} Alles sichern</button><p class="still">Am Handy öffnet sich „Teilen“. Wähle dort Google Drive. Die Datei enthält auch Kunden und Standorte, gib sie also nicht weiter.</p><button type="button" class="knopf breit" data-s="0">Ohne Fotos sichern (kleine Datei)</button>
     <h3>Daten laden</h3><p>Spielt eine Sicherung oder eine Übernahmedatei ein. Vorhandenes bleibt; bei gleichen Einträgen zählt der neuere Stand.</p><label class="knopf breit">Datei auswählen<input type="file" accept=".json,application/json,application/octet-stream" hidden></label>`);
   b.el.addEventListener('click', async e => { const k = e.target.closest('[data-s]'); if (!k) return; k.disabled = true; try { const t = await sicherung(VERSION, k.dataset.s === '1'); if (await dateiAusgeben(`Jagdrevier-Sicherung ${lokal().replace('T', ' ').replace(':', '-')}.json`, t, 'application/json')) { await setzeEinst('gesichert', heute()); melde('Sicherung erstellt.'); } } catch (x) { melde('Sicherung fehlgeschlagen: ' + x.message, 'fehler'); } k.disabled = false; });
@@ -115,6 +118,6 @@ export function sicherungBlatt() {
   });
 }
 function einstBlatt() {
-  const b = blatt({ titel: 'Einstellungen', klasse: 'halb', inhalt: `<label class="schalter"><span>Nachtansicht<small>dunkel mit Rotton, blendet auf der Kanzel nicht</small></span><input type="checkbox" name="nacht" ${localStorage.getItem('jagdrevier.nacht') === '1' ? 'checked' : ''}><i></i></label>${feld('Erleger (Vorgabe)', text('erleger', einst('erleger', '')))}${feld('Waffe / Geschoss (Vorgabe)', text('waffe', einst('waffe', '')))}<h3>Über</h3><p>Jagdrevier, Version ${VERSION} vom ${STAND}.</p><p class="still">Karten: Bayerische Vermessungsverwaltung (CC BY 4.0), GeoBasis-DE / BKG 2023 – Daten verändert, basemap.de / BKG. Wege: OpenStreetMap-Mitwirkende (ODbL). Wetter: Open-Meteo.com (CC BY 4.0). Kartentechnik: Leaflet.</p><p class="still">An das Wetter geht nur die auf etwa einen Kilometer gerundete Reviermitte. Beim Anzeigen der Karten sehen die Kartendienste, welcher Ausschnitt geladen wird.</p>` });
+  const b = blatt({ titel: 'Einstellungen', klasse: 'halb', inhalt: `<label class="schalter"><span>Nachtansicht<small>dunkel mit Rotton, blendet auf der Kanzel nicht</small></span><input type="checkbox" name="nacht" ${localStorage.getItem('jagdrevier.nacht') === '1' ? 'checked' : ''}><i></i></label>${feld('Erleger (Vorgabe)', text('erleger', einst('erleger', '')))}${feld('Waffe / Geschoss (Vorgabe)', text('waffe', einst('waffe', '')))}<h3>Über</h3><p>Jagdrevier, Version ${VERSION} vom ${STAND}.</p><p class="still">Karten: Bayerische Vermessungsverwaltung (CC BY 4.0), GeoBasis-DE / BKG 2023 – Daten verändert, basemap.de / BKG. Wege: OpenStreetMap-Mitwirkende (ODbL). Wetter: Deutscher Wetterdienst und ECMWF über Open-Meteo.com (CC BY 4.0). Kartentechnik: Leaflet.</p><p class="still">An das Wetter geht nur die auf etwa einen Kilometer gerundete Reviermitte. Beim Anzeigen der Karten sehen die Kartendienste, welcher Ausschnitt geladen wird. Mit Google spricht die App nur, wenn du den Abgleich einschaltest.</p>` });
   b.el.addEventListener('change', e => { if (e.target.name === 'nacht') { localStorage.setItem('jagdrevier.nacht', e.target.checked ? '1' : '0'); document.documentElement.classList.toggle('nacht', e.target.checked); } else if (['erleger', 'waffe'].includes(e.target.name)) setzeEinst(e.target.name, e.target.value.trim()); });
 }

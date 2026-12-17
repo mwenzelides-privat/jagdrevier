@@ -1,10 +1,12 @@
 // Datenhaltung: IndexedDB auf dem Gerät. Alles funktioniert ohne Netz.
 // Jeder Datensatz: {id, geaendert (ms), geloescht?}. Gelöschtes bleibt als Merker erhalten, damit ein Abgleich
-// zwischen Geräten (Sicherung laden, später Google Drive) gelöschte Einträge nicht wiederbelebt.
+// zwischen Geräten (Sicherung laden, Google Drive) gelöschte Einträge nicht wiederbelebt.
 import { uid, heute, jagdjahr, plusMonate } from './hilfen.js';
 import { PREISE_START, HALTBAR_START, wildart, TEILE, GANZ } from './stamm.js';
 
-export const TABELLEN = ['reviere', 'flaechen', 'einrichtungen', 'ereignisse', 'stuecke', 'packungen', 'verkaeufe', 'kunden', 'lager', 'einst'];
+export const TABELLEN = ['reviere', 'flaechen', 'einrichtungen', 'ereignisse', 'stuecke', 'packungen', 'verkaeufe', 'kunden', 'lager', 'einst', 'bewertungen'];
+/** Einstellungen, die nur für dieses Gerät gelten und nicht abgeglichen werden */
+export const NUR_HIER = new Set(['revier', 'gesichert', 'ansicht']);
 const NAME = 'jagdrevier';
 let db;
 /** Alle Datensätze im Arbeitsspeicher (Fotos bleiben in der Datenbank) */
@@ -14,8 +16,8 @@ const versprechen = r => new Promise((ok, fehler) => { r.onsuccess = () => ok(r.
 const abschluss = t => new Promise((ok, fehler) => { t.oncomplete = () => ok(); t.onerror = () => fehler(t.error); t.onabort = () => fehler(t.error || new Error('Speichern abgebrochen')); });
 
 export async function oeffnen() {
-  const r = indexedDB.open(NAME, 1);
-  r.onupgradeneeded = () => { for (const t of [...TABELLEN, 'fotos']) r.result.createObjectStore(t, { keyPath: 'id' }); };
+  const r = indexedDB.open(NAME, 2);
+  r.onupgradeneeded = () => { for (const t of [...TABELLEN, 'fotos', 'geraet']) if (!r.result.objectStoreNames.contains(t)) r.result.createObjectStore(t, { keyPath: 'id' }); };
   db = await versprechen(r);
   db.onversionchange = () => db.close();
   await allesLaden();
@@ -46,7 +48,8 @@ if (funk) funk.onmessage = async () => { if (db) { await allesLaden(); melden();
 export async function speichereAlle(paare) {
   if (!paare.length) return;
   const jetzt = Date.now();
-  const neu = paare.map(([t, x]) => [t, { ...x, id: x.id || uid(), geaendert: jetzt }]);
+  // Immer jünger als der bisherige Stand, auch wenn die Uhr eines anderen Geräts vorgeht
+  const neu = paare.map(([t, x]) => { const id = x.id || uid(); return [t, { ...x, id, geaendert: Math.max(jetzt, (D[t].get(id)?.geaendert || 0) + 1) }]; });
   const t = db.transaction([...new Set(neu.map(p => p[0]))], 'readwrite');
   for (const [n, x] of neu) t.objectStore(n).put(x);
   await abschluss(t);
@@ -54,6 +57,18 @@ export async function speichereAlle(paare) {
   melden(); funk?.postMessage(1);
   return neu.map(p => p[1]);
 }
+/** Übernimmt Datensätze eines anderen Geräts unverändert, also mit deren Zeitstempel */
+export async function uebernehmen(paare) {
+  if (!paare.length) return;
+  const t = db.transaction([...new Set(paare.map(p => p[0]))], 'readwrite');
+  for (const [n, x] of paare) t.objectStore(n).put(x);
+  await abschluss(t);
+  for (const [n, x] of paare) D[n].set(x.id, angleichen(n, x));
+  melden(); funk?.postMessage(1);
+}
+/** Merkwerte nur dieses Geräts: weder in der Sicherung noch im Abgleich */
+export const geraetHolen = async id => (await versprechen(db.transaction('geraet').objectStore('geraet').get(id)))?.wert;
+export async function geraetSetzen(id, wert) { const t = db.transaction('geraet', 'readwrite'); t.objectStore('geraet').put({ id, wert }); await abschluss(t); }
 export const speichere = async (tabelle, x) => (await speichereAlle([[tabelle, x]]))[0];
 export const loesche = (tabelle, id) => speichereAlle([[tabelle, { ...D[tabelle].get(id), geloescht: true }]]);
 
@@ -73,6 +88,8 @@ export async function fotoSpeichern(blob, id = uid()) {
 }
 export const fotoHolen = async id => (await versprechen(db.transaction('fotos').objectStore('fotos').get(id)))?.blob;
 export async function fotosLoeschen(ids) { if (!ids.length) return; const t = db.transaction('fotos', 'readwrite'); for (const id of ids) t.objectStore('fotos').delete(id); await abschluss(t); }
+export const fotoIds = () => versprechen(db.transaction('fotos').objectStore('fotos').getAllKeys());
+export const fotosNeu = () => { melden(); funk?.postMessage(1); };
 export const fotoAnzahl = () => versprechen(db.transaction('fotos').objectStore('fotos').count());
 /** Verkleinert ein Kamerabild auf höchstens 1600 Bildpunkte und speichert es. */
 export async function fotoAufnehmen(datei) {
