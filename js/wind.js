@@ -4,12 +4,12 @@ import { aktivesRevier } from './daten.js';
 import { EINRICHTUNGEN, WINDLANG, jagdintervall } from './stamm.js';
 import { sonne, mond } from './himmel.js';
 import { wetter, stunde, GUETE } from './wetter.js';
-import { lebendig, zeile, werte, pille, hinweis, leer, intervallHinweis } from './bausteine.js';
+import { zeile, werte, pille, hinweis, leer, intervallHinweis } from './bausteine.js';
 import { windZeigen, springe, zeigeRevier, revierImBlick } from './karte.js';
 import { eignung, note, WORT, ZEICHEN } from './eignung.js';
 import { ereignisseBei, einrichtungZeigen } from './einrichtungen.js';
 import { sitze, sitzName, windUebersicht } from './bewertung.js';
-import { geheZu } from './app.js';
+import { geheZu, seiteNeu } from './app.js';
 
 const TAG = 864e5, STD = 36e5;
 const wtag = d => d.toLocaleDateString('de-DE', { weekday: 'short' }).replace('.', '');
@@ -71,7 +71,7 @@ function leisteBauen(r) {
   l.onclick = e => {
     const k = e.target.closest('button'); if (!k) return; const x = k.dataset.x;
     if (x === 'zu') windAus(); else if (x === 'vor') { i = Math.max(0, i - 1); stelle(); } else if (x === 'nach') { i = Math.min(w.stunden.length - 1, i + 1); stelle(); }
-    else if (x === 'plan') ansitzPlan(new Date(w.stunden[i].zeit)); else if (x === 'matrix') windUebersicht(w.stunden[i].wind);
+    else if (x === 'plan') wetterZeigen(new Date(w.stunden[i].zeit)); else if (x === 'matrix') windUebersicht(w.stunden[i].wind);
     else if (k.dataset.t) { i = Math.max(0, w.stunden.indexOf(stunde(w, Number(k.dataset.t)))); stelle(); }
     else if (k.dataset.s) { const e2 = sitze().find(y => y.id === k.dataset.s); if (e2) { springe([e2.lat, e2.lng], 16); einrichtungZeigen(e2.id); } }
   };
@@ -90,32 +90,50 @@ function sitzChips() {
   $('[data-sitze]', $('#windleiste')).innerHTML = l.length ? l.map(x => `<button type="button" data-s="${h(x.e.id)}" class="${x.wi || ''}">${x.wi ? `<b>${ZEICHEN[x.wi]}</b> ` : ''}${h(sitzName(x.e))}</button>`).join('') : '<small>Noch keine Sitze eingetragen.</small>';
 }
 
-// ---------- Vorhersage und Ansitzplan ----------
-export function ansitzPlan(zeit) {
-  const r = aktivesRevier(); if (!r) return melde('Bitte zuerst ein Revier anlegen.', 'fehler');
-  const plan = [{ t: new Date(), n: 'Jetzt' }, ...ansitze(r)]; let t = zeit || plan[1].t, v = null, geladen = false;
-  const b = lebendig({ titel: 'Wetter und Ansitz', klasse: 'halb' }, () => {
-    const s = sonne(t, ...r.mitte), m = mond(t), st = stunde(v, t), l = rangliste(st), tag = lokal(t).slice(0, 10), gew = plan.findIndex(x => Math.abs(x.t - t) < STD / 2);
-    const tagStunden = v?.stunden.filter(x => x.zeit.startsWith(tag)) || [];
-    return `<div class="quer">${chips('wann', plan.map((x, n) => [String(n), x.n]), gew < 0 ? '' : String(gew))}</div>
-      ${intervallHinweis(r, lokal(t))}
-      <div class="wetter">${st ? `${pfeil(st)}<div><b>${tagName(t)}, ${uhr(st.zeit)} Uhr: Wind aus ${WINDLANG[st.wind]}, ${Math.round(st.kmh)} km/h</b><small>Böen ${Math.round(st.boe)} km/h · ${Math.round(st.temp)} °C · ${h(st.text)} · Regenrisiko ${st.regen ?? 0} %${st.mm ? `, ${zahl(st.mm, 1)} mm` : ''}</small></div>` : `<div><b>${geladen ? 'Kein Wetter verfügbar' : 'Wetter wird geladen …'}</b><small>${geladen ? 'Ohne Empfang zeigt die Liste nur Sichtungen und Ruhezeiten.' : ''}</small></div>`}</div>
-      ${st?.guete ? hinweis(`${GUETE[st.guete]} Prüfe ihn vor Ort.`) : ''}${v?.veraltet ? hinweis(`Wetter vom ${datum(lokal(new Date(v.geholt)))}, ${uhr(new Date(v.geholt))} Uhr. Gerade ist kein neuer Stand abrufbar.`) : ''}
-      ${tagStunden.length ? `<div class="stunden">${tagStunden.map(x => `<button type="button" data-h="${x.zeit}" aria-pressed="${x === st}"><b>${uhr(x.zeit).slice(0, 2)}</b>${pfeil(x, 22)}<span>${x.wind}</span><span>${Math.round(x.kmh)}<small>/${Math.round(x.boe)}</small></span><span>${Math.round(x.temp)}°</span><small>${x.regen ?? 0} %</small></button>`).join('')}</div><p class="still">Je Stunde: Windrichtung, Wind und Böen in km/h, Temperatur, Regenrisiko.</p>` : ''}
-      <button type="button" class="knopf haupt breit" data-x="karte">${sym('karte', 20)} Wind auf der Karte zeigen</button>
-      <h3>Welcher Sitz?</h3>${l.length ? `<div class="liste">${l.slice(0, 12).map(x => zeile({ id: x.e.id, art: 'einrichtung', symbol: EINRICHTUNGEN[x.e.art].symbol, titel: sitzName(x.e), unter: x.gr.map(h).join(' · '), marke: marke(x.wi) })).join('')}</div><p class="still">Reihenfolge nach Wind, deinen Bewertungen, Sichtungen der letzten 60 Tage und Ruhezeit seit dem letzten Ansitz.</p>` : leer('kanzel', 'Noch keine Sitze eingetragen', 'Trage Kanzeln und Leitern ein und bewerte nach jedem Ansitz den Wind. Dann siehst du hier, wo es passt.')}
-      <button type="button" class="knopf breit" data-x="matrix">${sym('wind', 20)} Windübersicht aller Sitze</button>
-      ${werte([['Sonne', `${uhr(s.auf)} bis ${uhr(s.unter)} Uhr`], ['Gesetzliche Nachtzeit', `ab ${uhr(new Date(+s.unter + 54e5))}, bis ${uhr(new Date(+s.auf - 54e5))} Uhr`], ['Mond', `${h(m.name)}, ${Math.round(m.hell * 100)} %`]])}
-      ${v ? `<h3>Die nächsten Ansitze</h3><div class="liste">${plan.slice(1).map((x, n) => { const y = stunde(v, x.t); if (!y) return ''; const best = rangliste(y).find(z => z.wi === 'gut' && z.e.zustand !== 'gesperrt'); return `<button type="button" class="zeile" data-p="${n + 1}">${pfeil(y, 26)}<span class="zt"><b>${h(x.n)}, ${uhr(x.t)} Uhr</b><small>${y.wind} ${Math.round(y.kmh)} km/h${dreht(y)} · ${Math.round(y.temp)} °C · ${h(y.text)}${y.regen ? ` · Regen ${y.regen} %` : ''}</small></span>${ruhe(r, x.t) ? pille('Jagdruhe', 'schlecht') : best ? pille('✓ ' + sitzName(best.e), 'gut') : ''}</button>`; }).join('')}</div><p class="still">Vorhersage: Deutscher Wetterdienst (ICON), Windrichtung gegengeprüft mit ECMWF, über Open-Meteo. Ab dem vierten Tag wird sie deutlich ungenauer. Im Wald und am See kann der Wind örtlich anders ziehen.</p>` : ''}`;
-  });
-  const setze = x => { t = x; b.neu(); for (const k of [$('.stunden [aria-pressed=true]', b.el), $('.quer :checked', b.el)?.parentElement]) if (k) { const l = k.closest('.stunden, .chips'); l.scrollLeft = k.offsetLeft - l.offsetLeft - l.clientWidth / 2 + k.offsetWidth / 2; } };
-  b.el.addEventListener('change', e => { if (e.target.name === 'wann') setze(plan[e.target.value].t); });
-  b.el.addEventListener('click', async e => {
-    const z = e.target.closest('.zeile'), x = e.target.closest('[data-x]')?.dataset.x, std = e.target.closest('[data-h]')?.dataset.h;
-    if (std) return setze(new Date(std));
-    if (z?.dataset.p) { setze(plan[z.dataset.p].t); $('.inhalt', b.el).scrollTo({ top: 0, behavior: 'smooth' }); } else if (z) einrichtungZeigen(z.dataset.id);
-    if (x === 'karte') { await b.schliessen(); geheZu('karte'); windAnsicht(t); }
-    if (x === 'matrix') windUebersicht(stunde(v, t)?.wind);
-  });
-  wetter(r).then(x => { v = x; geladen = true; if (b.el.isConnected) setze(t); });
+// ---------- Wetterseite: Vorhersage und Ansitzplan ----------
+/** Gewählter Zeitpunkt (null = jetzt) und Vorhersage des gezeigten Reviers */
+const p = { rid: '', t: null, v: null, geladen: false, geholt: 0, laedt: '', plan: [] };
+async function nachladen(r) {
+  p.laedt = r.id; const v = await wetter(r).catch(() => null); if (p.laedt !== r.id) return; p.laedt = '';
+  if (p.rid !== r.id) return;
+  // Ohne frischen Stand bald wieder versuchen
+  Object.assign(p, { v, geladen: true, geholt: Date.now() - (v && !v.veraltet ? 0 : 13 * 6e4) }); seiteNeu('wetter');
 }
+const planVon = r => [{ t: new Date(), n: 'Jetzt' }, ...ansitze(r)];
+/** Inhalt des Reiters „Wetter“ */
+export function wetterSeite() {
+  const r = aktivesRevier(); if (!r) return leer('wetter', 'Noch kein Revier', 'Lege zuerst dein Revier an. Dann siehst du hier Wetter, Wind und die passenden Sitze.');
+  if (p.rid !== r.id) Object.assign(p, { rid: r.id, v: null, geladen: false, geholt: 0 });
+  if (p.t && Date.now() - p.t > STD) p.t = null;
+  if (p.laedt !== r.id && Date.now() - p.geholt > 15 * 6e4) nachladen(r);
+  const t = p.t || new Date(), v = p.v, plan = p.plan = planVon(r);
+  const s = sonne(t, ...r.mitte), m = mond(t), st = stunde(v, t), l = rangliste(st), tag = lokal(t).slice(0, 10), gew = plan.findIndex(x => Math.abs(x.t - t) < STD / 2);
+  const tagStunden = v?.stunden.filter(x => x.zeit.startsWith(tag)) || [];
+  return `<div class="quer">${chips('wann', plan.map((x, n) => [String(n), x.n]), gew < 0 ? '' : String(gew))}</div>
+    ${intervallHinweis(r, lokal(t))}
+    <div class="wetter">${st ? `${pfeil(st)}<div><b>${tagName(t)}, ${uhr(st.zeit)} Uhr: Wind aus ${WINDLANG[st.wind]}, ${Math.round(st.kmh)} km/h</b><small>Böen ${Math.round(st.boe)} km/h · ${Math.round(st.temp)} °C · ${h(st.text)} · Regenrisiko ${st.regen ?? 0} %${st.mm ? `, ${zahl(st.mm, 1)} mm` : ''}</small></div>` : `<div><b>${p.geladen ? 'Kein Wetter verfügbar' : 'Wetter wird geladen …'}</b><small>${p.geladen ? 'Ohne Empfang zeigt die Liste nur Sichtungen und Ruhezeiten.' : ''}</small></div>`}</div>
+    ${st?.guete ? hinweis(`${GUETE[st.guete]} Prüfe ihn vor Ort.`) : ''}${v?.veraltet ? hinweis(`Wetter vom ${datum(lokal(new Date(v.geholt)))}, ${uhr(new Date(v.geholt))} Uhr. Gerade ist kein neuer Stand abrufbar.`) : ''}
+    ${tagStunden.length ? `<div class="stunden">${tagStunden.map(x => `<button type="button" data-h="${x.zeit}" aria-pressed="${x === st}"><b>${uhr(x.zeit).slice(0, 2)}</b>${pfeil(x, 22)}<span>${x.wind}</span><span>${Math.round(x.kmh)}<small>/${Math.round(x.boe)}</small></span><span>${Math.round(x.temp)}°</span><small>${x.regen ?? 0} %</small></button>`).join('')}</div><p class="still">Je Stunde: Windrichtung, Wind und Böen in km/h, Temperatur, Regenrisiko.</p>` : ''}
+    <button type="button" class="knopf haupt breit" data-x="windkarte">${sym('karte', 20)} Wind auf der Karte zeigen</button>
+    <h3>Welcher Sitz?</h3>${l.length ? `<div class="liste">${l.slice(0, 12).map(x => zeile({ id: x.e.id, art: 'einrichtung', symbol: EINRICHTUNGEN[x.e.art].symbol, titel: sitzName(x.e), unter: x.gr.map(h).join(' · '), marke: marke(x.wi) })).join('')}</div><p class="still">Reihenfolge nach Wind, deinen Bewertungen, Sichtungen der letzten 60 Tage und Ruhezeit seit dem letzten Ansitz.</p>` : leer('kanzel', 'Noch keine Sitze eingetragen', 'Trage Kanzeln und Leitern ein und bewerte nach jedem Ansitz den Wind. Dann siehst du hier, wo es passt.')}
+    <button type="button" class="knopf breit" data-x="windueb">${sym('wind', 20)} Windübersicht aller Sitze</button>
+    ${werte([['Sonne', `${uhr(s.auf)} bis ${uhr(s.unter)} Uhr`], ['Gesetzliche Nachtzeit', `ab ${uhr(new Date(+s.unter + 54e5))}, bis ${uhr(new Date(+s.auf - 54e5))} Uhr`], ['Mond', `${h(m.name)}, ${Math.round(m.hell * 100)} %`]])}
+    ${v ? `<h3>Die nächsten Ansitze</h3><div class="liste">${plan.slice(1).map((x, n) => { const y = stunde(v, x.t); if (!y) return ''; const best = rangliste(y).find(z => z.wi === 'gut' && z.e.zustand !== 'gesperrt'); return `<button type="button" class="zeile" data-p="${n + 1}">${pfeil(y, 26)}<span class="zt"><b>${h(x.n)}, ${uhr(x.t)} Uhr</b><small>${y.wind} ${Math.round(y.kmh)} km/h${dreht(y)} · ${Math.round(y.temp)} °C · ${h(y.text)}${y.regen ? ` · Regen ${y.regen} %` : ''}</small></span>${ruhe(r, x.t) ? pille('Jagdruhe', 'schlecht') : best ? pille('✓ ' + sitzName(best.e), 'gut') : ''}</button>`; }).join('')}</div><p class="still">Vorhersage: Deutscher Wetterdienst (ICON), Windrichtung gegengeprüft mit ECMWF, über Open-Meteo. Ab dem vierten Tag wird sie deutlich ungenauer. Im Wald und am See kann der Wind örtlich anders ziehen.</p>` : ''}`;
+}
+/** Nach dem Aufbau: gewählte Stunde und gewählten Termin in die Mitte rücken */
+export function wetterMitte(el) {
+  for (const k of [$('.stunden [aria-pressed=true]', el), $('.quer :checked', el)?.parentElement]) if (k) { const l = k.closest('.stunden, .chips'); l.scrollLeft = k.offsetLeft - l.offsetLeft - l.clientWidth / 2 + k.offsetWidth / 2; }
+}
+const setze = t => { p.t = t; seiteNeu('wetter'); };
+/** Termin aus der oberen Auswahl; 0 ist „Jetzt“ */
+export const wetterTermin = n => setze(Number(n) ? p.plan[n]?.t : null);
+/** Klick auf eine Stunde oder einen der nächsten Ansitze. → true, wenn erledigt */
+export function wetterKlick(e) {
+  const std = e.target.closest('[data-h]')?.dataset.h, n = e.target.closest('[data-p]')?.dataset.p;
+  if (std) setze(new Date(std)); else if (n) { wetterTermin(n); $('#seite').scrollTo({ top: 0, behavior: 'smooth' }); } else return false;
+  return true;
+}
+/** Öffnet die Wetterseite zu einem Zeitpunkt */
+export function wetterZeigen(zeit) { p.t = zeit; geheZu('wetter'); }
+export function windAufKarte() { const t = p.t || new Date(); geheZu('karte'); windAnsicht(t); }
+export const windJetzt = () => stunde(p.v, p.t || new Date())?.wind;

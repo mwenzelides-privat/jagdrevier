@@ -1,5 +1,5 @@
 // Revierkarte (Leaflet, liegt lokal in lib/). Amtliche Karten der Bayerischen Vermessungsverwaltung.
-import { $, $$, h, sym, melde, blatt, ebene, frage, wahl, chips, zahl, datum, tageSeit, jagdjahr, heute, lokal } from './hilfen.js';
+import { $, $$, h, sym, melde, blatt, ebene, frage, wahl, chips, zahl, datum, tageSeit, jagdjahr, heute, lokal, kartenblattZu } from './hilfen.js';
 import { D, alle, hole, imRevier, aktivesRevier, reviere, einst, setzeEinst, speichere } from './daten.js';
 import { EINRICHTUNGEN, EREIGNISSE, FLAECHEN } from './stamm.js';
 import { abstand, flaeche, laenge, innen, randabstand, kreuztSich } from './geo.js';
@@ -50,6 +50,8 @@ export function starten(a) {
   const klein = () => karte.getContainer().classList.toggle('klein', karte.getZoom() < 15.5);
   karte.on('zoomend', klein); klein();
   $('#k-ebenen').onclick = ebenenBlatt; $('#k-ort').onclick = ortungUmschalten; $('#k-messen').onclick = messen;
+  $('#k-ganz').innerHTML = sym('ganz', 24); $('#k-ganz').onclick = () => { folgen = false; ortungsKnopf(); zeigeRevier(); };
+  addEventListener('kartenplatz', () => requestAnimationFrame(() => karte.invalidateSize({ pan: false })));
   $('#k-reviere').onclick = e => { const k = e.target.closest('[data-revier]'); if (k) aktionen.revier(k.dataset.revier); }; $('#k-wind').onclick = () => aktionen.wind();
   grundkarte(); zeichne();
 }
@@ -93,9 +95,14 @@ function windZeichnen() {
   if (!n) pfeil([b.getCenter().lat, b.getCenter().lng]);
 }
 
+/** Öffnet das Blatt zu einem Kartenobjekt und hält das Objekt im freien Teil der Karte */
+async function oeffne(f, pos) {
+  await kartenblattZu(); f(); if (!pos) return;
+  requestAnimationFrame(() => { karte.invalidateSize({ pan: false }); karte.panInside(pos, { paddingTopLeft: [50, 90], paddingBottomRight: [80, 110] }); });
+}
 const marke = (pos, klasse, farbe, symbol, name, extra = '', beiKlick, weg = [0, 0]) => {
   const m = L.marker(pos, { keyboard: true, title: name, alt: name, icon: L.divIcon({ className: 'marke ' + klasse, iconSize: [32, 32], iconAnchor: [16 - weg[0], 16 - weg[1]], html: `<span style="--f:${farbe}">${sym(symbol, 20)}</span>${extra}` }) });
-  return m.on('click', () => { if (modus?.klick) modus.klick(pos); else if (!modus) beiKlick(); });
+  return m.on('click', () => { if (modus?.klick) modus.klick(pos); else if (!modus) oeffne(beiKlick, pos); });
 };
 
 export function ereignisFilter() {
@@ -121,7 +128,7 @@ export async function zeichne() {
     if (forst) Object.assign(opt, /fest/.test(f.name) ? { weight: 4 } : /Pfad/.test(f.name) ? { weight: 2, dashArray: '2 6' } : { weight: 3, dashArray: '9 5' }, /OpenStreetMap/.test(f.notiz) && { attribution: 'Wege © OpenStreetMap-Mitwirkende' });
     if (grenze) L.polygon(f.punkte, { color: '#fff', weight: 7, opacity: 0.75, fill: false, interactive: false }).addTo(gruppe.flaechen);
     const l = (s.form === 'linie' ? L.polyline : L.polygon)(f.punkte, { ...opt, fill: s.form !== 'linie' && !grenze });
-    l.on('click', ev => { if (modus) return; L.DomEvent.stop(ev); aktionen.flaeche(f.id); }).addTo(gruppe.flaechen);
+    l.on('click', ev => { if (modus) return; L.DomEvent.stop(ev); oeffne(() => aktionen.flaeche(f.id)); }).addTo(gruppe.flaechen);
     if (f.name && !grenze) l.bindTooltip(h(f.name), { permanent: false, sticky: true });
   }
   const amSitz = new Map();
@@ -144,8 +151,9 @@ export async function zeichne() {
 export function zeigeRevier() {
   const r = aktivesRevier(); if (!r) return;
   const p = grenzen().flatMap(f => f.punkte), q = p.length ? p : imRevier('einrichtungen').map(e => [e.lat, e.lng]);
-  const unten = document.body.classList.contains('windan') ? $('#windleiste').offsetHeight + 40 : 30; // über der Windleiste bleiben
-  if (q.length > 1) karte.fitBounds(q, { paddingTopLeft: [30, unten > 30 ? 70 : 30], paddingBottomRight: [30, unten], maxZoom: 17 }); else karte.setView(q[0] || r.mitte, q.length ? 16 : r.zoom || 13);
+  // Unter den Revierknöpfen und über Windleiste oder Knopfreihe bleiben
+  const k = document.body.classList, unten = k.contains('mitkarte') && innerWidth < 900 ? 92 : k.contains('windan') ? $('#windleiste').offsetHeight + 40 : 30;
+  if (q.length > 1) karte.fitBounds(q, { paddingTopLeft: [30, 66], paddingBottomRight: [30, unten], maxZoom: 17 }); else karte.setView(q[0] || r.mitte, q.length ? 16 : r.zoom || 13);
 }
 /** Ist das ganze Revier zu sehen? Dann darf die Windansicht den Ausschnitt anpassen, sonst bleibt er stehen. */
 export function revierImBlick() { const p = grenzen().flatMap(f => f.punkte); return !p.length || karte.getBounds().contains(L.latLngBounds(p)); }
@@ -264,16 +272,19 @@ export function zeichnen({ form = 'polygon', punkte = [], titel, farbe = '#e4002
 const messen = () => zeichnen({ form: 'linie', titel: 'Entfernung messen', farbe: '#ffd400', messung: true });
 
 // ---------- Ebenen ----------
+let ebenenOffen = null;
 function ebenenBlatt() {
+  if (ebenenOffen) return ebenenOffen.schliessen();
   const a = ansicht(), arten = [...new Set(imRevier('ereignisse').map(e => e.wildart).filter(Boolean))].sort();
   const schalter = (n, t, an, hinweis = '') => `<label class="schalter"><span>${t}${hinweis ? `<small>${hinweis}</small>` : ''}</span><input type="checkbox" name="${n}" ${an ? 'checked' : ''}><i></i></label>`;
-  const b = blatt({ titel: 'Karte und Ebenen', klasse: 'halb', inhalt: `<form>
+  const b = blatt({ titel: 'Karte und Ebenen', klasse: 'halb aufkarte', beiZu: () => { ebenenOffen = null; }, inhalt: `<form>
     <h3>Kartengrundlage</h3>${chips('karte', Object.entries(KARTEN).map(([k, v]) => [k, v.n]), a.karte)}
     <h3>Amtliche Grenzen</h3>${schalter('flur', 'Flurstücke', a.flur, 'sichtbar ab Zoomstufe 15, nur Bayern')}${schalter('gemarkung', 'Gemarkungsgrenzen', a.gemarkung)}
     <h3>Revier</h3>${schalter('einrichtungen', 'Einrichtungen', a.einrichtungen)}${schalter('wind', 'Wind-Ampel an den Sitzen', a.wind, 'auch ohne Windansicht: passt der aktuelle Wind zu deinen Bewertungen?')}${schalter('wege', 'Forst- und Rückewege', a.wege)}${schalter('ereignisse', 'Ereignisse', a.ereignisse)}
     <div class="zwei"><label class="feld"><span>Zeitraum</span>${wahl('zeitraum', [['30', 'Letzte 30 Tage'], ['90', 'Letzte 90 Tage'], ['365', 'Letzte 12 Monate'], ['jj', 'Aktuelles Jagdjahr'], ['alle', 'Alle']], a.zeitraum)}</label>
     <label class="feld"><span>Wildart</span>${wahl('wild', [['', 'Alle'], ...arten], a.wild)}</label></div></form>
     <button type="button" class="knopf breit" id="k-offline">${sym('laden')} Karte für unterwegs speichern</button>` });
+  ebenenOffen = b;
   $('form', b.el).addEventListener('change', async e => {
     const f = e.currentTarget.elements; const neu = { karte: f.karte.value, zeitraum: f.zeitraum.value, wild: f.wild.value };
     for (const n of ['flur', 'gemarkung', 'wege', 'einrichtungen', 'wind', 'ereignisse']) neu[n] = f[n].checked;

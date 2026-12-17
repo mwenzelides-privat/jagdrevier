@@ -115,7 +115,7 @@ export function ereignisFormular(id, vorgabe = {}) {
 }
 
 export function ereignisZeigen(id) {
-  const b = lebendig({ titel: 'Ereignis', klasse: 'halb', fuss: `<button type="button" class="knopf rot" data-x="weg" aria-label="Löschen">${sym('muell', 20)}</button><button type="button" class="knopf" data-x="karte">${sym('karte', 20)} Karte</button><button type="button" class="knopf haupt" data-x="aendern">Ändern</button>` }, () => {
+  const b = lebendig({ titel: 'Ereignis', klasse: 'halb aufkarte', fuss: `<button type="button" class="knopf rot" data-x="weg" aria-label="Löschen">${sym('muell', 20)}</button><button type="button" class="knopf" data-x="karte">${sym('karte', 20)} Karte</button><button type="button" class="knopf haupt" data-x="aendern">Ändern</button>` }, () => {
     const e = hole('ereignisse', id); if (!e) return null;
     const s = EREIGNISSE[e.art] || EREIGNISSE.sonstiges, st = alle('stuecke').find(x => x.ereignisId === id), w = e.wetter;
     return `<h3 class="kopf">${h(wildText(e) || e.titel || s.n)}</h3><p>${pille(s.n)}</p>${bilder(e.fotos)}${werte([

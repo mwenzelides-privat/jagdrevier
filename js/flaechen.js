@@ -29,7 +29,7 @@ export function flaecheArtWaehlen() {
 }
 
 export function flaecheZeigen(id) {
-  const b = lebendig({ titel: 'Fläche', klasse: 'halb', fuss: `<button type="button" class="knopf rot" data-x="weg" aria-label="Löschen">${sym('muell', 20)}</button><button type="button" class="knopf" data-x="form">Verlauf ändern</button><button type="button" class="knopf haupt" data-x="ok">Speichern</button>` }, () => {
+  const b = lebendig({ titel: 'Fläche', klasse: 'halb aufkarte', fuss: `<button type="button" class="knopf rot" data-x="weg" aria-label="Löschen">${sym('muell', 20)}</button><button type="button" class="knopf" data-x="form">Verlauf ändern</button><button type="button" class="knopf haupt" data-x="ok">Speichern</button>` }, () => {
     const f = hole('flaechen', id); if (!f) return null;
     const passend = ARTEN.filter(([k]) => (FLAECHEN[k].form === 'linie') === (FLAECHEN[f.art]?.form === 'linie'));
     return `<form>${feld('Name', text('name', f.name, `placeholder="${h(FLAECHEN[f.art]?.n)}"`))}${feld('Art', wahl('art', passend, f.art))}${f.art === 'grenze' ? `<div class="zwei">${feld('Stand der Grenze', wahl('entwurf', [['', 'Bestätigt'], ['1', 'Entwurf']], f.entwurf ? '1' : ''))}${feld('Genauigkeit (± m)', zahlfeld('genau', f.genau))}</div>${f.entwurf ? hinweis('Dieser Verlauf ist nicht bestätigt. Verbindlich ist nur, was dein Verpächter oder Forstbetrieb vorgibt.') : ''}` : ''}${werte([['Größe', masse(f)], ['Punkte', f.punkte.length]])}${feld('Notiz', `<textarea name="notiz" rows="2">${h(f.notiz)}</textarea>`)}</form>`;

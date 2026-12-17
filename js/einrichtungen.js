@@ -52,7 +52,7 @@ export function einrichtungFormular(id, vorgabe = {}) {
 }
 
 export function einrichtungZeigen(id) {
-  const b = lebendig({ titel: 'Einrichtung', klasse: 'halb', fuss: `<button type="button" class="knopf" data-x="aendern">${sym('stift', 20)} Ändern</button><button type="button" class="knopf haupt" data-x="ansitz">Ansitz eintragen</button>` }, () => {
+  const b = lebendig({ titel: 'Einrichtung', klasse: 'halb aufkarte', fuss: `<button type="button" class="knopf" data-x="aendern">${sym('stift', 20)} Ändern</button><button type="button" class="knopf haupt" data-x="ansitz">Ansitz eintragen</button>` }, () => {
     const e = hole('einrichtungen', id); if (!e) return null;
     const l = ereignisseBei(e), s = EINRICHTUNGEN[e.art] || EINRICHTUNGEN.sonst, n = k => l.filter(x => x.art === k).length;
     return `<h3 class="kopf">${h(e.name || s.n)}</h3><p>${pille(s.n)} ${pille(ZUSTAND[e.zustand] || ZUSTAND.gut, STUFE[e.zustand || 'gut'])}</p>

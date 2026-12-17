@@ -49,11 +49,13 @@ const S = {
   salz: '<path d="M12 21v-9M8 12h8l-1-7H9zM6 21h12"/>', futter: '<path d="M4 10h16l-2 6H6zM8 16v5m8-5v5M7 10l5-6 5 6"/>', kamera: '<path d="M4 8h4l1.500-2.500h5L16 8h4v11H4z"/><circle cx="12" cy="13" r="3.200"/>',
   tropfen: '<path d="M12 3s6 6.500 6 11a6 6 0 0 1-12 0c0-4.500 6-11 6-11Z"/>', falle: '<path d="M3 8h18v10H3zM7 8v10m5-10v10m5-10v10"/>', haus: '<path d="m4 11 8-7 8 7v9H4zM10 20v-6h4v6"/>',
   park: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M10 17V7h3a3 3 0 0 1 0 6h-3"/>', pin: '<path d="M12 21s7-6.500 7-11.500a7 7 0 0 0-14 0C5 14.500 12 21 12 21Z"/><circle cx="12" cy="9.500" r="2.500"/>',
+  ganz: '<path d="M3.500 8V3.500H8M16 3.500h4.500V8M20.500 16v4.500H16M8 20.500H3.500V16"/><path d="m8 9.500 5-1.500 3.500 3-1 4.500-5.500.500Z"/>',
   ort: '<circle cx="12" cy="12" r="4"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>', ebenen: '<path d="m12 4 9 5-9 5-9-5 9-5Zm-9 9.500 9 5 9-5"/>', stift: '<path d="M4 20l1-4L16 5l3 3L8 19l-4 1Z"/>',
   wind: '<path d="M3 9h11a3 3 0 1 0-3-3M3 13h15a3 3 0 1 1-3 3M3 17h7"/>', sonne: '<circle cx="12" cy="12" r="4"/><path d="M12 3v2m0 14v2M3 12h2m14 0h2M5.600 5.600 7 7m10 10 1.400 1.400M5.600 18.400 7 17M17 7l1.400-1.400"/>', mond: '<path d="M19 14.500A7.500 7.500 0 0 1 9.500 5a7.500 7.500 0 1 0 9.500 9.500Z"/>',
   teilen: '<path d="M12 15V4m0 0L8 8m4-4 4 4M5 13v7h14v-7"/>', laden: '<path d="M12 4v11m0 0-4-4m4 4 4-4M5 20h14"/>', diagramm: '<path d="M4 20h16M7 20v-7m5 7V6m5 14v-10"/>', person: '<circle cx="12" cy="8" r="4"/><path d="M4.500 20c1-4 4-5.500 7.500-5.500s6.500 1.500 7.500 5.500"/>',
   euro: '<path d="M18 6.500A7 7 0 1 0 18 17.500M4 10.500h9M4 13.500h9"/>', kalender: '<path d="M4 6h16v14H4zM4 10h16M8 3v5m8-5v5"/>', einst: '<path d="M4 7h9m4 0h3M4 17h3m4 0h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   frage: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.500a2.500 2.500 0 1 1 3.500 2.300c-.7.300-1 .8-1 1.700m0 3v.1"/>',
+  wetter: '<path d="M5.700 10.600a3.700 3.700 0 1 1 6.600-3.300M8.600 1.800v1.300M2 8.200h1.300M3.900 3.600l.9.900M13.300 3.600l-.9.900"/><path d="M9.300 20.200a3.900 3.900 0 0 1-.400-7.800 5.200 5.200 0 0 1 10-.7 4.300 4.300 0 0 1-.500 8.500H9.300Z"/>',
   wolke: '<path d="M7 18.500a4.500 4.500 0 0 1-.500-9A6 6 0 0 1 18 8.800a4.900 4.900 0 0 1-.500 9.700H7Z"/>', stern: '<path d="m12 3.500 2.600 5.400 5.900.8-4.300 4.100 1 5.900-5.200-2.800-5.200 2.800 1-5.900-4.300-4.100 5.900-.8L12 3.500Z"/>',
   ok: '<path d="m5 12.500 4.500 4.500L19 7.500"/>', warn: '<path d="M12 4 2.500 20h19L12 4Zm0 6v5m0 2.500v.1"/>', messen: '<path d="m3 16 13-13 5 5L8 21zM8 11l2 2m1-5 2 2m1-5 2 2"/>', muell: '<path d="M5 7h14M9 7V4h6v3M7 7l1 13h8l1-13"/>', messer: '<path d="M3 21l7-7M9 13 18.500 3.500c2 2.500 1.500 6-1 8.500L13 16.500 9 13Z"/>', undo: '<path d="M8 5 4 9l4 4M4 9h10a5 5 0 0 1 0 10h-4"/>',
 };
@@ -67,11 +69,19 @@ export function melde(text, art = '') {
 }
 
 const stapel = [];
+/** Schafft neben (PC) oder über (Handy) offenen Blättern Platz für die Karte, damit ihre Knöpfe sichtbar bleiben */
+function kartenplatz() {
+  const l = stapel.filter(b => b.el.classList.contains('blatt') && !b.el.classList.contains('bild')), k = document.body.classList;
+  k.toggle('mitblatt', l.length > 0); k.toggle('mitformular', l.some(b => b.el.classList.contains('formular'))); k.toggle('mitkarte', l.some(b => b.el.classList.contains('aufkarte') && !b.el.classList.contains('gross')));
+  dispatchEvent(new Event('kartenplatz'));
+}
+/** Schließt offene Blätter zu Kartenobjekten, bevor das nächste aufgeht */
+export async function kartenblattZu() { for (let b; (b = stapel.at(-1)) && b.el.classList.contains('aufkarte');) await b.schliessen(); }
 /** Öffnet ein Blatt. Die Zurück-Taste am Handy schließt das oberste Blatt. */
 export function blatt({ titel, inhalt, fuss = '', klasse = '', beiZu }) {
   const el = document.createElement('section');
   el.className = 'blatt ' + klasse; el.setAttribute('role', 'dialog'); el.setAttribute('aria-label', titel);
-  el.innerHTML = `<header><button type="button" class="rund" data-zu aria-label="Schließen">${sym('zurueck')}</button><h2>${h(titel)}</h2></header><div class="inhalt">${inhalt}</div>${fuss ? `<footer>${fuss}</footer>` : ''}`;
+  el.innerHTML = `<header><button type="button" class="rund" data-zu aria-label="Schließen">${sym('zurueck')}</button><h2>${h(titel)}</h2>${klasse.includes('aufkarte') ? `<button type="button" class="rund groesser" data-gross aria-label="Blatt vergrößern oder verkleinern">${sym('zurueck')}</button>` : ''}</header><div class="inhalt">${inhalt}</div>${fuss ? `<footer>${fuss}</footer>` : ''}`;
   $('#blaetter').append(el);
   const b = { el, beiZu, geaendert: false, zu: null };
   const fertig = new Promise(r => { b.fertig = r; });
@@ -79,7 +89,8 @@ export function blatt({ titel, inhalt, fuss = '', klasse = '', beiZu }) {
   $('[data-zu]', el).addEventListener('click', () => b.abbrechen());
   b.abbrechen = async () => { if (b.geaendert && klasse.includes('formular') && !(await frage('Eingaben verwerfen?', 'Was du hier eingetragen hast, ist noch nicht gespeichert.', 'Verwerfen'))) return; b.schliessen(); };
   b.schliessen = () => { b.geaendert = false; if (stapel.includes(b)) history.back(); return fertig; };
-  stapel.push(b); history.pushState({ blatt: stapel.length }, '');
+  const gr = $('[data-gross]', el); if (gr) gr.onclick = () => { el.classList.toggle('gross'); kartenplatz(); };
+  stapel.push(b); history.pushState({ blatt: stapel.length }, ''); kartenplatz();
   requestAnimationFrame(() => el.classList.add('offen'));
   return b;
 }
@@ -89,7 +100,7 @@ addEventListener('popstate', async () => {
     history.pushState({ blatt: stapel.length }, '');
     b.abbrechen(); return;
   }
-  stapel.pop(); b.el.classList.remove('offen'); setTimeout(() => b.el.remove(), 180); b.beiZu?.(); b.fertig();
+  stapel.pop(); b.el.classList.remove('offen'); setTimeout(() => b.el.remove(), 180); b.beiZu?.(); kartenplatz(); b.fertig();
 });
 /** Kartenmodus (Zeichnen, Ort wählen) als eigene Ebene: Die Zurück-Taste beendet ihn. */
 export function ebene(beiZu) {
