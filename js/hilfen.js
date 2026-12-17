@@ -33,6 +33,7 @@ export function gruppiere(a, f) { const m = new Map(); for (const x of a) { cons
 
 // ---------- Symbole ----------
 const S = {
+  drucken: '<path d="M7 9V3h10v6M7 17H4v-6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v6h-3M7 14h10v7H7z"/>',
   pfeil: '<path d="M12 21V4m0 0-6 7m6-7 6 7"/>',
   karte: '<path d="M9 4 3 6.5v13L9 17l6 2.5 6-2.5V4l-6 2.5L9 4Zm0 0v13m6-10.5v13"/>',
   buch: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4Zm0 13a3 3 0 0 1 3-3h11M9 8h6"/>',

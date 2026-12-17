@@ -8,6 +8,7 @@ import { kundenListe, kundeFormular } from './wildbret.js';
 import { mitte, zeigeRevier, ortWaehlen } from './karte.js';
 import { VERSION, STAND } from './version.js';
 import { windUebersicht } from './bewertung.js';
+import { kontrollBlatt, kontrollStand } from './kontrolle.js';
 import { geheZu } from './app.js';
 import { abgleichBlatt, abgleichText, abgleichZuletzt } from './abgleich.js';
 
@@ -25,13 +26,13 @@ export function sicherungFaellig() {
 export function mehrSeite() {
   const r = aktivesRevier(), s = sicherungFaellig();
   return `${s ? hinweis(`${s} <button type="button" class="link" data-m="sicherung">Jetzt sichern</button>`) : ''}
-    <h3>Revier</h3><div class="liste">${[['windueb', 'kanzel', 'Windübersicht', 'Welcher Sitz bei welchem Wind'], ['reviere', 'karte', 'Reviere', `${reviere().length} angelegt${r ? `, aktiv: ${h(r.name)}` : ''}`], ['grenzen', 'stift', 'Grenzen und Flächen', r ? `${imRevier('flaechen').length} eingezeichnet` : ''], ['jagdzeiten', 'kalender', 'Jagdzeiten Bayern', 'Was ist heute frei?']].map(m).join('')}</div>
+    <h3>Revier</h3><div class="liste">${[['windueb', 'kanzel', 'Windübersicht', 'Welcher Sitz bei welchem Wind'], ['kontrolle', 'ok', 'Sitzkontrolle', r ? kontrollStand() : ''], ['reviere', 'karte', 'Reviere', `${reviere().length} angelegt${r ? `, aktiv: ${h(r.name)}` : ''}`], ['grenzen', 'stift', 'Grenzen und Flächen', r ? `${imRevier('flaechen').length} eingezeichnet` : ''], ['jagdzeiten', 'kalender', 'Jagdzeiten Bayern', 'Was ist heute frei?']].map(m).join('')}</div>
     <h3>Wildbret</h3><div class="liste">${[['preise', 'euro', 'Preise', preise().gruppen.map(g => h(g.name)).join(', ')], ['kunden', 'person', 'Kunden', `${alle('kunden').length} angelegt`], ['lager', 'truhe', 'Lagerorte und Haltbarkeit', '']].map(m).join('')}</div>
     <h3>App</h3><div class="liste">${[['abgleich', 'wolke', 'Abgleich Handy und PC', h(abgleichText())], ['sicherung', 'laden', 'Sicherung und Datenübernahme', einst('gesichert') ? `zuletzt ${datum(einst('gesichert'))}` : 'noch nie gesichert'], ['einst', 'einst', 'Einstellungen', 'Nachtansicht, Erleger, Waffe']].map(m).join('')}</div>
     ${installAngebot.da ? `<button type="button" class="knopf haupt breit" data-x="installieren">${sym('laden', 20)} Als App auf diesem Gerät installieren</button>` : ''}<p class="still mitte">Jagdrevier · Version ${VERSION} vom ${STAND}</p>`;
 }
 const m = ([id, symbol, titel, unter]) => zeile({ id, art: 'menue', symbol, titel, unter });
-export const menue = id => ({ windueb: () => windUebersicht(), reviere: reviereBlatt, grenzen: grenzenBlatt, jagdzeiten, preise: preiseBlatt, kunden: kundenBlatt, lager: lagerBlatt, sicherung: sicherungBlatt, abgleich: abgleichBlatt, einst: einstBlatt })[id]?.();
+export const menue = id => ({ windueb: () => windUebersicht(), kontrolle: kontrollBlatt, reviere: reviereBlatt, grenzen: grenzenBlatt, jagdzeiten, preise: preiseBlatt, kunden: kundenBlatt, lager: lagerBlatt, sicherung: sicherungBlatt, abgleich: abgleichBlatt, einst: einstBlatt })[id]?.();
 
 // ---------- Reviere ----------
 const ruheText = r => { const i = jagdintervall(r, heute()); return i && !i.offen ? `Jagdruhe${i.bis ? ` bis ${datum(i.bis)}` : ''}` : ''; };

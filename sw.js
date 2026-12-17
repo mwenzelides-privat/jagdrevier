@@ -1,9 +1,9 @@
 // Macht die App ohne Empfang nutzbar. Auf derselben Adresse liegen weitere Apps:
 // Es werden nur eigene Speicher (Vorsatz „jagdrevier-“) angefasst.
-const VERSION = '0.6.0';
+const VERSION = '0.7.0';
 const APP = `jagdrevier-app-${VERSION}`, KARTEN = 'jagdrevier-karten-1', GESEHEN = 'jagdrevier-gesehen-1', MAX_GESEHEN = 1500;
 const DATEIEN = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'lib/leaflet.css', 'lib/leaflet.js', 'icons/favicon.png', 'icons/icon-192.png',
-  ...['app', 'abgleich', 'auswertung', 'bausteine', 'bewertung', 'daten', 'drive', 'eignung', 'einrichtungen', 'ereignisse', 'flaechen', 'geo', 'hilfen', 'himmel', 'jagdwetter', 'karte', 'konfig', 'mehr', 'stamm', 'version', 'wetter', 'wildbret', 'wind'].map(n => `js/${n}.js`)];
+  ...['app', 'abgleich', 'auswertung', 'bausteine', 'bewertung', 'daten', 'drive', 'eignung', 'einrichtungen', 'ereignisse', 'flaechen', 'geo', 'hilfen', 'himmel', 'jagdwetter', 'karte', 'konfig', 'kontrolle', 'mehr', 'stamm', 'version', 'wetter', 'wildbret', 'wind'].map(n => `js/${n}.js`)];
 const KARTENDIENSTE = /(^|\.)bayernwolke\.de$|^geoservices\.bayern\.de$|^sgx\.geodatenzentrum\.de$/;
 
 self.addEventListener('install', e => e.waitUntil(caches.open(APP).then(c => c.addAll(DATEIEN.map(d => new Request(d, { cache: 'reload' })))).then(() => self.skipWaiting())));

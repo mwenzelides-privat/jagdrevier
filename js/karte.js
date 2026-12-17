@@ -329,3 +329,9 @@ function offlineBlatt() {
     if (!fehler) melde('Karte gespeichert.');
   };
 }
+// Lage zur Reviergrenze, einmal je Sitz und Grenzverlauf gerechnet
+let aussenG = '', aussenM = {};
+export function istAussen(e) {
+  const g = grenzen().map(f => `${f.id}:${f.geaendert}`).join(); if (g !== aussenG) { aussenG = g; aussenM = {}; }
+  return aussenM[`${e.lat},${e.lng}`] ??= lage([e.lat, e.lng], 0)?.stufe === 'schlecht';
+}

@@ -6,7 +6,7 @@ import { licht } from './himmel.js';
 import { lichtTeil, wetterTeil, helligkeit, restText } from './jagdwetter.js';
 import { wetter, stunde, GUETE } from './wetter.js';
 import { zeile, pille, hinweis, leer, intervallHinweis, scheinHinweis, scheinKurz } from './bausteine.js';
-import { windZeigen, springe, zeigeRevier, revierImBlick, lage, grenzen } from './karte.js';
+import { windZeigen, springe, zeigeRevier, revierImBlick, istAussen } from './karte.js';
 import { eignung, note, WORT, ZEICHEN } from './eignung.js';
 import { ereignisseBei, einrichtungZeigen } from './einrichtungen.js';
 import { sitze, sitzName, windUebersicht } from './bewertung.js';
@@ -33,12 +33,6 @@ function ansitze(r, tage = 7) {
 }
 
 /** Rangliste der Sitze für diese Vorhersagestunde */
-// Lage zur Reviergrenze, einmal je Sitz und Grenzverlauf gerechnet
-let aussenG = '', aussenM = {};
-function istAussen(e) {
-  const g = grenzen().map(f => `${f.id}:${f.geaendert}`).join(); if (g !== aussenG) { aussenG = g; aussenM = {}; }
-  return aussenM[`${e.lat},${e.lng}`] ??= lage([e.lat, e.lng], 0)?.stufe === 'schlecht';
-}
 export function rangliste(s) {
   return sitze().map(e => {
     const l = ereignisseBei(e), an = l.filter(x => x.art === 'ansitz' || x.art === 'erlegung'), zuletzt = an[0] && tageSeit(an[0].zeit), wild = l.filter(x => x.art === 'sichtung' && tageSeit(x.zeit) <= 60).length;

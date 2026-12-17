@@ -6,7 +6,8 @@ import { bewertungAbschnitt, bewertungFormular } from './bewertung.js';
 import { EINRICHTUNGEN, WIND } from './stamm.js';
 import { abstand } from './geo.js';
 import { lebendig, zeile, leer, pille, hinweis, werte, bilder, fotoFeld, fotosAn, ortFeld, ortAn, navigieren } from './bausteine.js';
-import { springe } from './karte.js';
+import { springe, istAussen } from './karte.js';
+import { kontrolleFormular, kontrolleVon } from './kontrolle.js';
 import { ereignisFormular, ereignisZeile, ereignisZeigen } from './ereignisse.js';
 import { geheZu } from './app.js';
 
@@ -32,7 +33,7 @@ export function einrichtungFormular(id, vorgabe = {}) {
     ${feld('Name', text('name', a.name, 'placeholder="z. B. Kanzel am Moos" autocapitalize="sentences"'))}${ortFeld()}
     <div class="feld" data-sitz><span>Bei diesem Wind geeignet (erste Einschätzung)</span><small>Richtung, aus der der Wind kommen darf. Gilt nur, bis du den Sitz nach einem Ansitz bewertet hast.</small>${rose(a.wind)}</div>
     <div class="feld"><span>Zustand</span>${chips('zustand', Object.entries(ZUSTAND), a.zustand || 'gut')}</div>
-    ${feld('Zuletzt geprüft', `<input type="date" name="geprueft" value="${h(a.geprueft || '')}" max="${heute()}">`)}
+    ${feld('Standort (Distrikt, Abteilung)', text('standort', a.standort, 'autocomplete="off"'))}${feld('Zuletzt geprüft', `<input type="date" name="geprueft" value="${h(a.geprueft || '')}" max="${heute()}">`)}
     ${feld('Notiz', `<textarea name="notiz" rows="3">${h(a.notiz)}</textarea>`)}${fotoFeld()}</form>`,
     fuss: '<button type="button" class="knopf haupt breit" data-ok>Speichern</button>', beiZu: () => fotos.aufraeumen(gespeichert),
   });
@@ -46,7 +47,7 @@ export function einrichtungFormular(id, vorgabe = {}) {
     if (fotos.offen) return melde('Fotos werden noch verarbeitet …');
     laeuft = true;
     const d = new FormData(f), art = d.get('art');
-    await speichere('einrichtungen', { ...a, revierId: a.revierId || r.id, art, name: d.get('name').trim(), lat: o.lat, lng: o.lng, wind: EINRICHTUNGEN[art].sitz ? d.getAll('wind') : [], zustand: d.get('zustand'), geprueft: d.get('geprueft'), notiz: d.get('notiz').trim(), fotos: fotos.ids });
+    await speichere('einrichtungen', { ...a, revierId: a.revierId || r.id, art, name: d.get('name').trim(), lat: o.lat, lng: o.lng, wind: EINRICHTUNGEN[art].sitz ? d.getAll('wind') : [], zustand: d.get('zustand'), geprueft: d.get('geprueft'), standort: d.get('standort').trim(), notiz: d.get('notiz').trim(), fotos: fotos.ids });
     gespeichert = true; await b.schliessen(); melde('Einrichtung gespeichert.');
   };
 }
@@ -57,8 +58,8 @@ export function einrichtungZeigen(id) {
     const l = ereignisseBei(e), s = EINRICHTUNGEN[e.art] || EINRICHTUNGEN.sonst, n = k => l.filter(x => x.art === k).length;
     return `<h3 class="kopf">${h(e.name || s.n)}</h3><p>${pille(s.n)} ${pille(ZUSTAND[e.zustand] || ZUSTAND.gut, STUFE[e.zustand || 'gut'])}</p>
       ${pruefFaellig(e) ? hinweis(e.geprueft ? `Die letzte Prüfung liegt ${Math.floor(tageSeit(e.geprueft) / 30.4)} Monate zurück.` : 'Noch keine Prüfung eingetragen.') : ''}${bilder(e.fotos)}
-      ${werte([['Geprüft', e.geprueft && datum(e.geprueft)], ['Ansitze', n('ansitz')], ['Sichtungen', n('sichtung')], ['Erlegungen', n('erlegung')], ['Notiz', h(e.notiz)]])}
-      ${s.sitz ? bewertungAbschnitt(e) : ''}<div class="reihe"><button type="button" class="knopf" data-x="geprueft">${sym('ok', 20)} Heute geprüft</button><button type="button" class="knopf" data-x="karte">${sym('karte', 20)} Karte</button><button type="button" class="knopf" data-x="navi">Hinfahren</button></div>
+      ${werte([['Standort', h(e.standort)], ['Geprüft', e.geprueft && datum(e.geprueft)], ['Mangel', h(kontrolleVon(e)?.mangel)], ['Ansitze', n('ansitz')], ['Sichtungen', n('sichtung')], ['Erlegungen', n('erlegung')], ['Notiz', h(e.notiz)]])}
+      ${s.sitz ? bewertungAbschnitt(e) : ''}<div class="reihe">${s.sitz ? `<button type="button" class="knopf" data-x="kontrolle">${sym('ok', 20)} Kontrolle</button>` : ''}<button type="button" class="knopf" data-x="karte">${sym('karte', 20)} Karte</button><button type="button" class="knopf" data-x="navi">Hinfahren</button></div>
       ${l.length ? `<h3>Was hier war</h3><div class="liste">${l.slice(0, 15).map(ereignisZeile).join('')}</div>` : ''}<button type="button" class="knopf rot breit" data-x="weg">${sym('muell', 20)} Einrichtung löschen</button>`;
   });
   b.el.addEventListener('click', async ev => {
@@ -68,7 +69,7 @@ export function einrichtungZeigen(id) {
     if (z) return ereignisZeigen(z.dataset.id);
     if (x === 'aendern') einrichtungFormular(id);
     if (x === 'ansitz') { await b.schliessen(); ereignisFormular(null, { art: 'ansitz', einrichtungId: id, lat: e.lat, lng: e.lng }); }
-    if (x === 'geprueft') { await speichere('einrichtungen', { ...e, geprueft: heute() }); melde('Prüfung eingetragen.'); }
+    if (x === 'kontrolle') kontrolleFormular(id);
     if (x === 'karte') { await b.schliessen(); geheZu('karte'); springe([e.lat, e.lng]); }
     if (x === 'navi') navigieren(e);
     if (x === 'weg' && await frage('Einrichtung löschen?', `„${e.name || EINRICHTUNGEN[e.art].n}“ wird gelöscht. Ereignisse an diesem Ort bleiben erhalten.`, 'Löschen')) {
@@ -81,11 +82,11 @@ const guterWind = e => { const l = WIND.filter(w => eignung(e, w)?.stufe === 'gu
 export function einrichtungenListe() {
   const l = imRevier('einrichtungen').sort((a, b) => (a.name || 'zz').localeCompare(b.name || 'zz', 'de', { numeric: true }));
   if (!l.length) return leer('kanzel', 'Noch keine Einrichtungen', 'Auf der Karte lange auf eine Stelle drücken, oder hier anlegen.', '<button type="button" class="knopf haupt" data-x="einrichtung">Einrichtung anlegen</button>');
-  const faellig = l.filter(pruefFaellig).length, mangel = l.filter(e => e.zustand && e.zustand !== 'gut').length;
+  const faellig = l.filter(e => pruefFaellig(e) && !istAussen(e)).length, mangel = l.filter(e => e.zustand && e.zustand !== 'gut').length;
   const reihe = e => {
     const s = EINRICHTUNGEN[e.art] || EINRICHTUNGEN.sonst;
     return zeile({ id: e.id, art: 'einrichtung', symbol: s.symbol, titel: e.name || s.n, unter: [s.n, s.sitz && guterWind(e), e.geprueft && 'geprüft ' + datum(e.geprueft)].filter(Boolean).map(h).join(' · '), marke: e.zustand && e.zustand !== 'gut' ? pille(ZUSTAND[e.zustand], STUFE[e.zustand]) : '' });
   };
-  return `<div class="reihe"><button type="button" class="knopf haupt" data-x="bewerten">${sym('stern', 20)} Sitz bewerten</button><button type="button" class="knopf" data-x="windueb">${sym('wind', 20)} Windübersicht</button></div>${mangel ? hinweis(`${mangel} Einrichtung${mangel > 1 ? 'en' : ''} mit Mangel oder Sperre`, 'schlecht') : ''}${faellig ? hinweis(`${faellig} Sitz${faellig > 1 ? 'e' : ''} ohne Prüfung in den letzten 12 Monaten`) : ''}
+  return `<div class="reihe"><button type="button" class="knopf haupt" data-x="bewerten">${sym('stern', 20)} Sitz bewerten</button><button type="button" class="knopf" data-x="windueb">${sym('wind', 20)} Windübersicht</button><button type="button" class="knopf" data-x="kontrolle">${sym('ok', 20)} Sitzkontrolle</button></div>${mangel ? hinweis(`${mangel} Einrichtung${mangel > 1 ? 'en' : ''} mit Mangel oder Sperre`, 'schlecht') : ''}${faellig ? hinweis(`${faellig} Sitz${faellig > 1 ? 'e' : ''} ohne Prüfung in den letzten 12 Monaten`) : ''}
     <div class="liste">${l.map(reihe).join('')}</div><button type="button" class="knopf breit" data-x="einrichtung">${sym('plus', 20)} Einrichtung anlegen</button>`;
 }

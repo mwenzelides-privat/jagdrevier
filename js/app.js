@@ -8,6 +8,7 @@ import { einrichtungFormular, einrichtungZeigen, einrichtungenListe } from './ei
 import { flaecheZeigen, flaecheArtWaehlen } from './flaechen.js';
 import { windAnsicht, windNeu, windListe, wetterSeite, wetterMitte, wetterTermin, wetterKlick, windAufKarte, windJetzt } from './wind.js';
 import { bewertungFormular, windUebersicht } from './bewertung.js';
+import { kontrollBlatt } from './kontrolle.js';
 import { abgleichStarten, abgleichBlatt } from './abgleich.js';
 import * as wb from './wildbret.js';
 import { revierAuswertung, wildbretAuswertung, streckeCsv, verkaufCsv } from './auswertung.js';
@@ -64,7 +65,7 @@ const OEFFNE = { ereignis: ereignisZeigen, einrichtung: einrichtungZeigen, flaec
 const TUE = {
   scheinok: d => scheinBestaetigen(d.schein),
   neu: () => plus(), installieren, angebot: wb.angebotSchreiben, einrichtung: () => einrichtungFormular(), aeltere: () => { z.f.tagebuch.max = (z.f.tagebuch.max || 120) + 200; zeige(); },
-  bewerten: () => bewertungFormular(), windueb: () => windUebersicht(z.tab === 'wetter' ? windJetzt() : undefined), windkarte: windAufKarte,
+  bewerten: () => bewertungFormular(), windueb: () => windUebersicht(z.tab === 'wetter' ? windJetzt() : undefined), windkarte: windAufKarte, kontrolle: kontrollBlatt,
   stueckneu: () => wb.stueckFormular(), befund: d => wb.befund(d.st), zerlegen: d => wb.zerlegen(d.st), ganz: d => wb.verkaufFormular({ stueck: d.st }), preise: preiseBlatt,
   pmehr: wb.auswahlMehr, pverkauf: wb.auswahlVerkaufen, verkauf: () => wb.verkaufFormular(), offen: () => { z.f.verkauf.offen = !z.f.verkauf.offen; zeige(); },
   csvstrecke: () => streckeCsv(z.f.revierA), csvverkauf: () => verkaufCsv(z.f.wildA),
