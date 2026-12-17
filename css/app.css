@@ -142,3 +142,5 @@ div.zeile > .knopf { flex: none; }
 .quer .chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -14px; padding: 2px 14px; } .quer .chip { flex: none; }
 /* Nachts nichts Helles oder Blaues */
 .nacht input[type=range] { -webkit-appearance: none; appearance: none; } .nacht input[type=range]::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: var(--linie); } .nacht input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -8px; border-radius: 50%; background: var(--balken); } .nacht .rose .jetzt span { outline-color: var(--mittel); }
+.zeitraum { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; } .zeitraum input { flex: 1; min-width: 0; } .zeitraum .rund { flex: none; }
+[data-z] > .hinweis { margin: 8px 0 12px; }

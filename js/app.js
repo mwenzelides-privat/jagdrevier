@@ -12,7 +12,7 @@ import { abgleichStarten, abgleichBlatt } from './abgleich.js';
 import * as wb from './wildbret.js';
 import { revierAuswertung, wildbretAuswertung, streckeCsv, verkaufCsv } from './auswertung.js';
 import { mehrSeite, menue, reviereBlatt, revierFormular, sicherungBlatt, sicherungFaellig, preiseBlatt, installieren } from './mehr.js';
-import { zeile, reiter, bilderLaden, revierKnoepfe } from './bausteine.js';
+import { zeile, reiter, bilderLaden, revierKnoepfe, intervallHinweis } from './bausteine.js';
 
 const TABS = [['karte', 'karte', 'Karte'], ['revier', 'buch', 'Revier'], ['neu', 'plus', 'Eintragen'], ['wildbret', 'truhe', 'Wildbret'], ['mehr', 'mehr', 'Mehr']];
 const z = { tab: 'karte', revier: 'tagebuch', wildbret: 'kammer', f: { tagebuch: {}, revierA: {}, truhe: {}, verkauf: {}, wildA: {} } };
@@ -26,7 +26,7 @@ function zeige() {
   for (const b of $$('nav button')) b.toggleAttribute('aria-current', b.dataset.tab === z.tab);
   const s = $('#seite'); if (z.tab === 'karte') { s.innerHTML = ''; return; }
   const r = aktivesRevier(); let t = '';
-  if (z.tab === 'revier') t = `<h2>Revier</h2>${reiter('r', [['tagebuch', 'Tagebuch'], ['einrichtungen', 'Einrichtungen'], ['auswertung', 'Auswertung']], z.revier)}${z.revier === 'tagebuch' ? tagebuch(z.f.tagebuch) : z.revier === 'einrichtungen' ? einrichtungenListe() : revierAuswertung(z.f.revierA)}`;
+  if (z.tab === 'revier') t = `<h2>Revier</h2>${reiter('r', [['tagebuch', 'Tagebuch'], ['einrichtungen', 'Einrichtungen'], ['auswertung', 'Auswertung']], z.revier)}${z.revier === 'auswertung' ? '' : intervallHinweis(r)}${z.revier === 'tagebuch' ? tagebuch(z.f.tagebuch) : z.revier === 'einrichtungen' ? einrichtungenListe() : revierAuswertung(z.f.revierA)}`;
   if (z.tab === 'wildbret') t = `<h2>Wildbret</h2>${reiter('w', [['kammer', 'Kammer'], ['truhe', 'Truhe'], ['verkauf', 'Verkauf'], ['auswertung', 'Auswertung']], z.wildbret)}${{ kammer: () => wb.kammer(), truhe: () => wb.truhe(z.f.truhe), verkauf: () => wb.verkaufListe(z.f.verkauf), auswertung: () => wildbretAuswertung(z.f.wildA) }[z.wildbret]()}`;
   if (z.tab === 'mehr') t = `<h2>Mehr</h2>${mehrSeite()}`;
   s.innerHTML = `<div class="breite"><div class="reviere oben" role="group" aria-label="Revier wechseln">${revierKnoepfe()}</div>${t}</div>`; bilderLaden(s); wb.auswahlLeiste();

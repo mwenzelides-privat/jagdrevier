@@ -66,6 +66,22 @@ export function jagdzeitOffen(name, klasse, tag) {
   return alle.every(Boolean) ? true : alle.some(Boolean) ? null : false;
 }
 
+/** Jagdintervalle eines Reviers: r.intervalle = [['MM-TT', 'MM-TT'], …], Grenztage zählen mit, Jahreswechsel erlaubt.
+    → null ohne Intervalle, sonst {offen, von, bis}: erster und letzter Tag des laufenden Abschnitts ('' = ganzjährig) */
+export function jagdintervall(r, tag) {
+  if (!r?.intervalle?.length || !tag) return null;
+  const t0 = tag.slice(0, 10), plus = n => { const d = new Date(t0 + 'T12:00Z'); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10); };
+  const frei = t => { const mt = t.slice(5) === '02-29' ? '02-28' : t.slice(5); return r.intervalle.some(z => imZeitraum(mt, z)); };
+  const offen = frei(t0), rand = s => { for (let n = s; Math.abs(n) <= 366; n += s) if (frei(plus(n)) !== offen) return plus(n - s); return ''; };
+  return { offen, von: rand(-1), bis: rand(1) };
+}
+/** „16.4“, „16.04.“ oder „16,4“ → '04-16'; null, wenn es den Tag nicht gibt */
+export function tagMonat(s) {
+  const m = /^\s*(\d{1,2})\s*[.,\/ -]\s*(\d{1,2})\s*[.,]?\s*$/.exec(s || ''); if (!m) return null;
+  const t = Number(m[1]), mo = Number(m[2]); if (mo < 1 || mo > 12 || t < 1 || t > new Date(Date.UTC(2024, mo, 0)).getUTCDate()) return null;
+  return mo === 2 && t === 29 ? '02-28' : `${String(mo).padStart(2, '0')}-${String(t).padStart(2, '0')}`;
+}
+
 export const EREIGNISSE = {
   sichtung: { n: 'Sichtung', farbe: '#2a6fbb', symbol: 'auge', wild: 1 },
   erlegung: { n: 'Erlegung', farbe: '#a8261c', symbol: 'ziel', wild: 1, schuss: 1 },

@@ -1,7 +1,7 @@
 // Gemeinsame Bausteine: mitlaufende Blätter, Listenzeilen, Fotos, Ortsauswahl
-import { $, $$, h, sym, melde, blatt, frage, wahl } from './hilfen.js';
+import { $, $$, h, sym, melde, blatt, frage, wahl, datum, heute } from './hilfen.js';
 import { beiAenderung, fotoHolen, fotoAufnehmen, fotosLoeschen, hole, imRevier, reviere, aktivesRevier } from './daten.js';
-import { EINRICHTUNGEN } from './stamm.js';
+import { EINRICHTUNGEN, jagdintervall } from './stamm.js';
 import { abstand } from './geo.js';
 import { position, ortWaehlen, lage, grenzen } from './karte.js';
 
@@ -22,6 +22,15 @@ export const hinweis = (t, art = 'mittel') => `<p class="hinweis ${art}">${sym(a
 /** [[Name, HTML], …]; leere, falsche und fehlende Werte fallen weg */
 export const werte = paare => `<dl class="werte">${paare.filter(p => p && p[1] !== '' && p[1] != null && p[1] !== false).map(([a, b]) => `<div><dt>${h(a)}</dt><dd>${b}</dd></div>`).join('')}</dl>`;
 export const reiter = (n, opt, w) => `<div class="reiter" role="tablist">${opt.map(([v, t]) => `<button type="button" role="tab" aria-selected="${v === w}" data-${n}="${v}">${h(t)}</button>`).join('')}</div>`;
+
+/** Hinweis zum Jagdintervall: Jagdruhe, oder das nahe Ende. immer: auch melden, wenn alles frei ist. */
+export function intervallHinweis(r, tag = heute(), { art = 'schlecht', immer } = {}) {
+  const i = jagdintervall(r, tag); if (!i) return '';
+  if (!i.offen) return hinweis(`<b>Jagdruhe</b>${i.bis ? ` vom ${datum(i.von)} bis ${datum(i.bis)}` : ''}.${r.ausnahme ? ` Ausnahme: ${h(r.ausnahme)}` : ''}`, art);
+  const rest = i.bis && Math.round((Date.parse(i.bis) - Date.parse(tag.slice(0, 10))) / 864e5);
+  if (i.bis && rest <= 14) return hinweis(`Das Jagdintervall endet ${rest ? `in ${rest} Tag${rest > 1 ? 'en' : ''}, am` : 'mit diesem Tag, dem'} ${datum(i.bis)}. Danach ist Jagdruhe.`);
+  return immer ? hinweis(`Jagdintervall offen${i.bis ? ` bis ${datum(i.bis)}` : ''}.`, 'gut') : '';
+}
 
 // ---------- Revierwechsel ----------
 /** „Pirschbezirk Nord“ → „Nord“, solange das eindeutig bleibt */
