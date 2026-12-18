@@ -10,8 +10,8 @@ import { stueckZeigen } from './wildbret.js';
 import { geheZu } from './app.js';
 import { bewertungFormular } from './bewertung.js';
 
-// Schalenwild ohne Schwarzwild: nachts nicht jagdbar (§ 19 Abs. 1 Nr. 4 BJagdG)
-const NACHTVERBOT = ['Rehwild', 'Rotwild', 'Damwild', 'Sikawild', 'Gamswild', 'Muffelwild'];
+// Schalenwild ohne Schwarzwild und Federwild ohne Möwen und Waldschnepfe: nachts nicht jagdbar (§ 19 Abs. 1 Nr. 4 BJagdG)
+const NACHTVERBOT = ['Rehwild', 'Rotwild', 'Damwild', 'Sikawild', 'Gamswild', 'Muffelwild', 'Stockente', 'Andere Ente', 'Rebhuhn', 'Fasan', 'Ringel-/Türkentaube', 'Höckerschwan', 'Grau-/Kanadagans', 'Nilgans', 'Rostgans', 'Bläss-/Saat-/Ringelgans', 'Blässhuhn', 'Rabenkrähe/Elster/Eichelhäher', 'Graureiher'];
 export const wildText = e => e.wildart ? `${e.anzahl > 1 ? e.anzahl + ' × ' : ''}${e.klasse ? `${e.klasse} (${e.wildart})` : e.wildart}` : '';
 export function ereignisZeile(e) {
   const s = EREIGNISSE[e.art] || EREIGNISSE.sonstiges, w = wildText(e), o = hole('einrichtungen', e.einrichtungId)?.name;
@@ -62,12 +62,12 @@ export function ereignisFormular(id, vorgabe = {}) {
     }
     const kl = f.elements.klasse?.value || '';
     if (art.schuss && w && zeit) {
-      if (r.bundesland === 'Bayern') {
+      if (rv.bundesland === 'Bayern') {
         const j = jagdzeitOffen(w, kl, zeit);
         if (j === false) hi.push(hinweis(`${h(kl || w)}: am ${datum(zeit)} laut AVBayJG keine Jagdzeit. Bitte prüfen.`, 'schlecht'));
         if (j === null) hi.push(hinweis('Ob Jagdzeit ist, hängt hier von der Altersklasse ab. Bitte auswählen.'));
       }
-      const p = o.lat != null ? [o.lat, o.lng] : r.mitte;
+      const p = o.lat != null ? [o.lat, o.lng] : rv.mitte;
       if (NACHTVERBOT.includes(w) && nachtzeit(new Date(zeit), ...p)) hi.push(hinweis(`Der Zeitpunkt liegt in der gesetzlichen Nachtzeit (1½ Stunden nach Sonnenuntergang bis 1½ Stunden vor Sonnenaufgang). ${h(w)} darf dann grundsätzlich nicht bejagt werden.`, 'schlecht'));
     }
     if (erlegt && s?.trichinen) hi.push(hinweis('Trichinenprobe nötig. Das Stück bleibt in der Wildkammer gesperrt, bis der Befund negativ ist.'));

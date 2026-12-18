@@ -46,7 +46,9 @@ export function kontrolleFormular(id, jj = jagdjahr(heute())) {
   f.addEventListener('click', x => { const m = x.target.closest('[data-m]')?.dataset.m, t = f.elements.mangel; if (!m) return; const l = t.value.split(/,\s*/).map(s => s.trim()).filter(Boolean); t.value = (l.includes(m) ? l.filter(s => s !== m) : [...l, m]).join(', '); b.geaendert = true; });
   const ablegen = async neu => {
     const a = hole('einrichtungen', id), l = [...(a.kontrollen || []).filter(x => x.jj !== jj), ...(neu ? [neu] : [])].sort((x, y) => x.jj - y.jj), o = { ...a, kontrollen: l, standort: f.elements.standort.value.trim() };
-    if (neu) { if (neu.tag > (a.geprueft || '')) o.geprueft = neu.tag; } else if (k && a.geprueft === k.tag) o.geprueft = l.at(-1)?.tag || '';
+    if (k && a.geprueft === k.tag) o.geprueft = l.map(x => x.tag).sort().at(-1) || ''; else if (neu && neu.tag > (a.geprueft || '')) o.geprueft = neu.tag;
+    if (neu && diesJ) neu.vorher = k && 'vorher' in k ? k.vorher : a.zustand || '';
+    if (!neu && diesJ && k && 'vorher' in k) o.zustand = k.vorher;
     // Nur die laufende Kontrolle ändert den Zustand des Sitzes
     if (neu && diesJ) o.zustand = neu.ok || (neu.instand && !neu.abriss) ? 'gut' : neu.abriss || f.elements.sperren.checked ? 'gesperrt' : 'mangel';
     await speichere('einrichtungen', o); await b.schliessen(); melde(neu ? 'Kontrolle eingetragen.' : 'Kontrolle gelöscht.');

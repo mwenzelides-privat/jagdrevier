@@ -120,7 +120,7 @@ export async function zeichne() {
   if (!r) return;
   if (zeigtRevier !== r.id) { zeigtRevier = r.id; windJetzt = null; zeigeRevier(); windHolen(); if (windPlan) { windPlan = null; aktionen.windNeu(); } }
   windZeichnen();
-  const g = grenzen();
+  const g = grenzen(), oh = $('#k-ohne'); oh.hidden = !!g.length || !$('#grenzstatus').hidden; if (!g.length) oh.innerHTML = `${sym('warn', 18)} Für ${h(r.name)} ist keine Grenze eingezeichnet. Antippen zum Laden oder Zeichnen.`;
   if (g.length) L.polygon([[[85, -180], [85, 180], [-85, 180], [-85, -180]], ...g.map(f => f.punkte)], { pane: 'maske', stroke: false, fillColor: '#0b1410', fillOpacity: 0.34, interactive: false }).addTo(gruppe.flaechen);
   for (const f of imRevier('flaechen').sort((x, y) => (x.art === 'grenze') - (y.art === 'grenze'))) {
     const s = FLAECHEN[f.art] || FLAECHEN.sperre, grenze = f.art === 'grenze', forst = f.art === 'forstweg'; if (forst && !a.wege) continue;
@@ -172,7 +172,7 @@ function ortungUmschalten() {
   if (!navigator.geolocation) return melde('Dieses Gerät liefert keinen Standort.', 'fehler');
   if (ortung != null && !folgen && standort) { folgen = true; karte.setView(standort.pos, Math.max(karte.getZoom(), 16)); return ortungsKnopf(); }
   if (ortung != null) return ortungAus();
-  folgen = true; let erster = true; $('#grenzstatus').hidden = false; $('#grenzstatus').className = ''; $('#grenzstatus').textContent = 'Standort wird gesucht …';
+  folgen = true; let erster = true; $('#k-ohne').hidden = true; $('#grenzstatus').hidden = false; $('#grenzstatus').className = ''; $('#grenzstatus').textContent = 'Standort wird gesucht …';
   ortung = navigator.geolocation.watchPosition(p => {
     standort = { pos: [p.coords.latitude, p.coords.longitude], genau: p.coords.accuracy, zeit: Date.now() };
     if (folgen) karte.setView(standort.pos, erster ? Math.max(karte.getZoom(), 16) : karte.getZoom()); erster = false; ortsAnzeige();
@@ -332,6 +332,7 @@ function offlineBlatt() {
 // Lage zur Reviergrenze, einmal je Sitz und Grenzverlauf gerechnet
 let aussenG = '', aussenM = {};
 export function istAussen(e) {
-  const g = grenzen().map(f => `${f.id}:${f.geaendert}`).join(); if (g !== aussenG) { aussenG = g; aussenM = {}; }
-  return aussenM[`${e.lat},${e.lng}`] ??= lage([e.lat, e.lng], 0)?.stufe === 'schlecht';
+  const gl = grenzen(), g = gl.map(f => `${f.id}:${f.geaendert}`).join(); if (g !== aussenG) { aussenG = g; aussenM = {}; }
+  const p = [e.lat, e.lng];
+  return aussenM[`${e.lat},${e.lng}`] ??= gl.length > 0 && !gl.some(f => innen(p, f.punkte)) && gl.every(f => randabstand(p, f.punkte) > (f.genau || 0));
 }

@@ -28,7 +28,7 @@ export function mondHoehe(zeit, lat, lng) {
   const d = tage(zeit), L = 218.3165 + 13.17639648 * d, M = r * (134.9634 + 13.06499295 * d), F = r * (93.2721 + 13.22935024 * d), D = r * (297.8502 + 12.19074912 * d), S = r * (357.5291 + 0.98560028 * d);
   const l = r * (L + 6.2888 * Math.sin(M) + 1.274 * Math.sin(2 * D - M) + 0.6583 * Math.sin(2 * D) + 0.2136 * Math.sin(2 * M) - 0.1851 * Math.sin(S) - 0.1143 * Math.sin(2 * F) + 0.0588 * Math.sin(2 * D - 2 * M) + 0.0572 * Math.sin(2 * D - S - M) + 0.0533 * Math.sin(2 * D + M) + 0.0459 * Math.sin(2 * D - S) + 0.041 * Math.sin(M - S) - 0.0347 * Math.sin(D) - 0.0304 * Math.sin(S + M));
   const b = r * (5.1281 * Math.sin(F) + 0.2806 * Math.sin(M + F) + 0.2777 * Math.sin(M - F) + 0.1732 * Math.sin(2 * D - F)), dist = 385001 - 20905 * Math.cos(M) - 3699 * Math.cos(2 * D - M) - 2956 * Math.cos(2 * D);
-  const w = r * (280.1470 + 360.9856235 * d) + lng * r - rekt(l, b), dec = dekl(l, b), phi = lat * r;
+  const w = r * (280.46061837 + 360.98564736629 * d) + lng * r - rekt(l, b), dec = dekl(l, b), phi = lat * r;
   const hoch = Math.asin(Math.sin(phi) * Math.sin(dec) + Math.cos(phi) * Math.cos(dec) * Math.cos(w));
   return (hoch - Math.asin(6378.14 / dist) * Math.cos(hoch)) / r;
 }

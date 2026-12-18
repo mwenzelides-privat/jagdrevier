@@ -26,7 +26,7 @@ const dreht = s => s.guete ? ' · unsicher' : '';
 function ansitze(r, tage = 7) {
   const l = [], jetzt = Date.now();
   for (let i = 0; i < tage; i++) {
-    const s = licht(new Date(jetzt + i * TAG), ...r.mitte); if (!s) continue;
+    const d = new Date(jetzt); d.setDate(d.getDate() + i); const s = licht(d, ...r.mitte); if (!s) continue;
     l.push({ t: s.auf, n: 'früh', bl: `Büchsenlicht ab ${uhr(s.ab)}` }, { t: new Date(+s.unter - STD), n: 'Abend', bl: `Büchsenlicht bis ${uhr(s.bis)}` });
   }
   return l.filter(x => +x.t > jetzt - STD / 2).map(x => ({ ...x, n: `${tagName(x.t)} ${x.n}` }));
@@ -107,7 +107,7 @@ const planVon = r => [{ t: new Date(), n: 'Jetzt' }, ...ansitze(r)];
 export function wetterSeite() {
   const r = aktivesRevier(); if (!r) return leer('wetter', 'Noch kein Revier', 'Lege zuerst dein Revier an. Dann siehst du hier Wetter, Wind und die passenden Sitze.');
   if (p.rid !== r.id) Object.assign(p, { rid: r.id, v: null, geladen: false, geholt: 0 });
-  if (p.t && Date.now() - p.t > STD) p.t = null;
+  if (p.t && (Date.now() - (p.gewaehlt || 0) > 30 * 6e4 || new Date(p.t).toDateString() !== new Date().toDateString()) && Date.now() - p.t > STD) p.t = null;
   if (p.laedt !== r.id && Date.now() - p.geholt > 15 * 6e4) nachladen(r);
   const t = p.t || new Date(), v = p.v, plan = p.plan = planVon(r);
   const li = licht(t, ...r.mitte), st = stunde(v, t), l = rangliste(st), tag = lokal(t).slice(0, 10), gew = plan.findIndex(x => Math.abs(x.t - t) < STD / 2), istHeute = tag === heute();
@@ -128,7 +128,7 @@ export function wetterSeite() {
 export function wetterMitte(el) {
   for (const k of [$('.stunden [aria-pressed=true]', el), $('.quer :checked', el)?.parentElement]) if (k) { const l = k.closest('.stunden, .chips'); l.scrollLeft = k.offsetLeft - l.offsetLeft - l.clientWidth / 2 + k.offsetWidth / 2; }
 }
-const setze = t => { p.t = t; seiteNeu('wetter'); };
+const setze = t => { p.t = t; p.gewaehlt = Date.now(); seiteNeu('wetter'); };
 /** Termin aus der oberen Auswahl; 0 ist „Jetzt“ */
 export const wetterTermin = n => setze(Number(n) ? p.plan[n]?.t : null);
 /** Klick auf eine Stunde oder einen der nächsten Ansitze. → true, wenn erledigt */
@@ -140,6 +140,6 @@ export function wetterKlick(e) {
 // Restzeit des Büchsenlichts mitlaufen lassen
 setInterval(() => { const e = $('[data-rest]'); if (e && !document.hidden) { const [ab, bis] = e.dataset.rest.split(',').map(Number); e.textContent = restText({ ab, bis }); } }, 3e4);
 /** Öffnet die Wetterseite zu einem Zeitpunkt */
-export function wetterZeigen(zeit) { p.t = zeit; geheZu('wetter'); }
+export function wetterZeigen(zeit) { p.t = zeit; p.gewaehlt = Date.now(); geheZu('wetter'); }
 export function windAufKarte() { const t = p.t || new Date(); geheZu('karte'); windAnsicht(t); }
 export const windJetzt = () => stunde(p.v, p.t || new Date())?.wind;

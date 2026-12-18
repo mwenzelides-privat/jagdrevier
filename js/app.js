@@ -1,5 +1,6 @@
 // Einstieg: Reiter, Plus-Menü, Ersteinrichtung
 import { $, $$, h, sym, melde, blatt, blattOffen } from './hilfen.js';
+import { eingerichtet as driveBereit } from './drive.js';
 import { oeffnen, beiAenderung, aktivesRevier, reviere, setzeEinst } from './daten.js';
 import { EREIGNISSE } from './stamm.js';
 import * as karte from './karte.js';
@@ -56,7 +57,7 @@ export function plus(pos) {
   });
 }
 function willkommen() {
-  const b = blatt({ titel: 'Willkommen', klasse: 'halb', inhalt: `<p>Lege zuerst dein Revier an. Danach zeichnest du die Grenze ein und setzt deine Einrichtungen.</p><div class="liste">${zeile({ id: 'neu', symbol: 'plus', titel: 'Revier anlegen' })}${zeile({ id: 'laden', symbol: 'laden', titel: 'Daten laden', unter: 'Sicherung oder Übernahmedatei' })}${zeile({ id: 'drive', symbol: 'wolke', titel: 'Von meinem anderen Gerät holen', unter: 'über Google Drive' })}</div>` });
+  const b = blatt({ titel: 'Willkommen', klasse: 'halb', inhalt: `<p>Lege zuerst dein Revier an. Danach zeichnest du die Grenze ein und setzt deine Einrichtungen.</p><div class="liste">${zeile({ id: 'neu', symbol: 'plus', titel: 'Revier anlegen' })}${zeile({ id: 'laden', symbol: 'laden', titel: 'Daten laden', unter: 'Sicherung oder Übernahmedatei' })}${driveBereit() ? zeile({ id: 'drive', symbol: 'wolke', titel: 'Von meinem anderen Gerät holen', unter: 'über Google Drive' }) : ''}</div>` });
   b.el.addEventListener('click', async e => { const i = e.target.closest('.zeile')?.dataset.id; if (!i) return; await b.schliessen(); if (i === 'neu') revierFormular(); else if (i === 'drive') abgleichBlatt(); else sicherungBlatt(); });
 }
 
@@ -92,6 +93,7 @@ async function los() {
   if (localStorage.getItem('jagdrevier.nacht') === '1') document.documentElement.classList.add('nacht');
   try { await oeffnen(); } catch (e) { $('#start').innerHTML = `<p>Die Datenbank ließ sich nicht öffnen: ${h(e.message)}. Im privaten Modus speichert der Browser nichts. Bitte normal öffnen.</p>`; return; }
   verbinde();
+  $('#k-ohne').onclick = () => { const b = blatt({ titel: 'Grenze fehlt', klasse: 'halb', inhalt: `<p>Hast du einen Nachtrag oder eine Sicherung mit der Grenze, lade sie hier. Sonst kannst du die Grenze selbst zeichnen oder eine Kartendatei (GeoJSON, KML, GPX) übernehmen.</p><button type="button" class="knopf haupt breit" data-o="sicherung">Nachtrag oder Sicherung laden</button><button type="button" class="knopf breit" data-o="grenzen">Grenze zeichnen oder Kartendatei</button>` }); b.el.addEventListener('click', async e => { const o = e.target.closest('[data-o]')?.dataset.o; if (o) { await b.schliessen(); menue(o); } }); };
   karte.starten({ ereignis: ereignisZeigen, einrichtung: einrichtungZeigen, flaeche: flaecheZeigen, ortsmenue: plus, revier: zumRevier, wind: () => windAnsicht(), windNeu, zeigeKarte: () => geheZu('karte'), tab: geheZu });
   beiAenderung(() => { zeige(); karte.zeichne(); windListe(); });
   await abgleichStarten(); geheZu('karte'); $('#start').remove();

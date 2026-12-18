@@ -1,6 +1,6 @@
 // Macht die App ohne Empfang nutzbar. Auf derselben Adresse liegen weitere Apps:
 // Es werden nur eigene Speicher (Vorsatz „jagdrevier-“) angefasst.
-const VERSION = '0.7.0';
+const VERSION = '0.7.1';
 const APP = `jagdrevier-app-${VERSION}`, KARTEN = 'jagdrevier-karten-1', GESEHEN = 'jagdrevier-gesehen-1', MAX_GESEHEN = 1500;
 const DATEIEN = ['./', 'index.html', 'manifest.webmanifest', 'css/app.css', 'lib/leaflet.css', 'lib/leaflet.js', 'icons/favicon.png', 'icons/icon-192.png',
   ...['app', 'abgleich', 'auswertung', 'bausteine', 'bewertung', 'daten', 'drive', 'eignung', 'einrichtungen', 'ereignisse', 'flaechen', 'geo', 'hilfen', 'himmel', 'jagdwetter', 'karte', 'konfig', 'kontrolle', 'mehr', 'stamm', 'version', 'wetter', 'wildbret', 'wind'].map(n => `js/${n}.js`)];
@@ -18,7 +18,7 @@ async function ausGroeberer(k) {
     const t = await (await caches.open(KARTEN)).match(u) || await (await caches.open(GESEHEN)).match(u); if (!t) continue;
     const b = await createImageBitmap(await t.blob()), g = b.width / 2 ** n, c = new OffscreenCanvas(256, 256);
     c.getContext('2d').drawImage(b, (x - px * 2 ** n) * g, (y - py * 2 ** n) * g, g, g, 0, 0, 256, 256);
-    return new Response(await c.convertToBlob({ type: 'image/png' }), { headers: { 'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*', 'X-Ersatz': '1' } });
+    return new Response(await c.convertToBlob({ type: 'image/png' }), { headers: { 'Content-Type': 'image/png', 'Access-Control-Allow-Origin': '*', 'Access-Control-Expose-Headers': 'X-Ersatz', 'X-Ersatz': '1' } });
   }
   return null;
 }
@@ -27,7 +27,7 @@ async function kachel(anfrage) {
   const da = await (await caches.open(KARTEN)).match(k) || await (await caches.open(GESEHEN)).match(k);
   if (da) return da;
   let a; try { a = await fetch(anfrage); } catch { a = null; }
-  if (!a?.ok) return await ausGroeberer(k) || a || Response.error();
+  if (!a?.ok) return (anfrage.cache !== 'no-store' && await ausGroeberer(k)) || a || Response.error();
   if (a.type !== 'opaque' && anfrage.cache !== 'no-store') { // „no-store“: der Download legt die Kachel selbst ab
     const kopie = a.clone();
     caches.open(GESEHEN).then(async c => { await c.put(k, kopie); if (Math.random() < 0.02) { const l = await c.keys(); for (const x of l.slice(0, Math.max(0, l.length - MAX_GESEHEN))) await c.delete(x); } }).catch(() => {});

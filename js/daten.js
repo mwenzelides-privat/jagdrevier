@@ -165,7 +165,7 @@ export async function einspielen(textinhalt) {
   let neu = 0, aktualisiert = 0, gleich = 0;
   const t = db.transaction(TABELLEN, 'readwrite');
   for (const n of TABELLEN) for (const x of s.tabellen[n] || []) {
-    if (!x || typeof x.id !== 'string') continue;
+    if (!x || typeof x.id !== 'string' || (n === 'einst' && NUR_HIER.has(x.id))) continue;
     const da = D[n].get(x.id);
     if (!da) neu++; else if ((x.geaendert || 0) > (da.geaendert || 0)) aktualisiert++; else { gleich++; continue; }
     t.objectStore(n).put(x);
