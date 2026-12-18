@@ -21,6 +21,22 @@ const gesperrt = (r, t) => { const i = ruhe(r, t); return [scheinKurz(r, lokal(t
 /** Ist an diesem Zeitpunkt Jagdruhe im Revier? */
 const ruhe = (r, t) => { const i = jagdintervall(r, lokal(t)); return i && !i.offen ? i : null; };
 const dreht = s => s.guete ? ' · unsicher' : '';
+const tagLang = d => { const t = new Date(d + 'T12:00'), n = d === heute() ? 'Heute' : d === lokal(new Date(Date.now() + TAG)).slice(0, 10) ? 'Morgen' : t.toLocaleDateString('de-DE', { weekday: 'long' }); return `${n}, ${d.slice(8, 10)}.${d.slice(5, 7)}.`; };
+/** Stunden des gewählten Tages als gut lesbare Liste (heute erst ab der laufenden Stunde) */
+function stundenListe(l, st, li) {
+  return `<div class="stdliste"><div class="sk" aria-hidden="true"><span>Uhr</span><span>Wind</span><span>km/h, Böen</span><span>Temp.</span><span>Regen</span></div>${l.map(x => `<button type="button" class="${li ? helligkeit(x.zeit, li) : ''}" data-h="${x.zeit}" aria-pressed="${x === st}"><b>${uhr(x.zeit)}</b><span class="sw">${pfeil(x, 18)}${x.wind}</span><span>${Math.round(x.kmh)}<small> / ${Math.round(x.boe)}</small></span><span>${Math.round(x.temp)} °C</span><span>${x.regen ?? 0} %</span></button>`).join('')}</div>
+    <p class="still">Antippen zeigt die Stunde oben an. Der farbige Rand links zeigt das Licht: gelb Tag, orange Dämmerung, dunkel kein Büchsenlicht.</p>`;
+}
+/** Heute und die nächsten Tage: Wind früh und abends, Temperatur, Regenrisiko */
+function tageListe(r, v, tag) {
+  const tage = [...new Set(v.stunden.map(x => x.zeit.slice(0, 10)))].filter(d => d >= heute());
+  return `<div class="liste tage">${tage.map(d => {
+    const std = v.stunden.filter(x => x.zeit.startsWith(d)), li = licht(new Date(d + 'T12:00'), ...r.mitte), fr = li && stunde(v, li.auf), ab = li && stunde(v, new Date(+li.unter - STD));
+    const w = (n, y) => y ? `<span class="tw">${n} ${pfeil(y, 16)}<b>${y.wind}</b> ${Math.round(y.kmh)} km/h</span>` : '';
+    const tm = std.map(x => x.temp), rg = Math.max(0, ...std.map(x => x.regen || 0));
+    return `<button type="button" class="zeile tagz" data-tag="${d}" aria-pressed="${d === tag}"><span class="zt"><b>${tagLang(d)}</b><small>${w('früh', fr)}${w('abends', ab)}</small></span><span class="zr">${Math.round(Math.min(...tm))} bis ${Math.round(Math.max(...tm))} °C<small>Regen bis ${rg} %</small></span></button>`;
+  }).join('')}</div>`;
+}
 
 /** Nächste Ansitze: abends eine Stunde vor Sonnenuntergang, früh zum Sonnenaufgang */
 function ansitze(r, tage = 7) {
@@ -111,14 +127,15 @@ export function wetterSeite() {
   if (p.laedt !== r.id && Date.now() - p.geholt > 15 * 6e4) nachladen(r);
   const t = p.t || new Date(), v = p.v, plan = p.plan = planVon(r);
   const li = licht(t, ...r.mitte), st = stunde(v, t), l = rangliste(st), tag = lokal(t).slice(0, 10), gew = plan.findIndex(x => Math.abs(x.t - t) < STD / 2), istHeute = tag === heute();
-  const tagStunden = v?.stunden.filter(x => x.zeit.startsWith(tag)) || [];
+  const tagStunden = v?.stunden.filter(x => x.zeit.startsWith(tag)) || [], ab = Date.now() - STD, zeigen = istHeute ? tagStunden.filter(x => +new Date(x.zeit) > ab) : tagStunden;
   return `<div class="quer">${chips('wann', plan.map((x, n) => [String(n), x.n]), gew < 0 ? '' : String(gew))}</div>
     ${scheinHinweis(r, lokal(t), { knopf: true })}${intervallHinweis(r, lokal(t))}
     <div class="wetter">${st ? `${pfeil(st)}<div><b>${tagName(t)}, ${uhr(st.zeit)} Uhr: Wind aus ${WINDLANG[st.wind]}, ${Math.round(st.kmh)} km/h</b><small>Böen ${Math.round(st.boe)} km/h · ${Math.round(st.temp)} °C · ${h(st.text)} · Regenrisiko ${st.regen ?? 0} %${st.mm ? `, ${zahl(st.mm, 1)} mm` : ''}</small></div>` : `<div><b>${p.geladen ? 'Kein Wetter verfügbar' : 'Wetter wird geladen …'}</b><small>${p.geladen ? 'Ohne Empfang zeigt die Liste nur Sichtungen und Ruhezeiten.' : ''}</small></div>`}</div>
     <h3>Licht und Mond ${istHeute ? 'heute' : `am ${datum(tag)}`}</h3>${lichtTeil(t, r.mitte, istHeute)}
     <h3>Wetter ${istHeute ? 'heute' : `am ${datum(tag)}`}</h3>${st?.guete ? hinweis(`${GUETE[st.guete]} Prüfe ihn vor Ort.`) : ''}${v?.veraltet ? hinweis(`Wetter vom ${datum(lokal(new Date(v.geholt)))}, ${uhr(new Date(v.geholt))} Uhr. Gerade ist kein neuer Stand abrufbar.`) : ''}
-    ${tagStunden.length ? `<div class="stunden">${tagStunden.map(x => `<button type="button" class="${li ? helligkeit(x.zeit, li) : ''}" data-h="${x.zeit}" aria-pressed="${x === st}"><b>${uhr(x.zeit).slice(0, 2)}</b>${pfeil(x, 22)}<span>${x.wind}</span><span>${Math.round(x.kmh)}<small>/${Math.round(x.boe)}</small></span><span>${Math.round(x.temp)}°</span><small>${x.regen ?? 0} %</small></button>`).join('')}</div><p class="still">Je Stunde: Windrichtung, Wind und Böen in km/h, Temperatur, Regenrisiko. Der Strich oben zeigt das Licht: gelb Tag, orange Dämmerung, dunkel kein Büchsenlicht.</p>` : ''}
+    ${zeigen.length ? stundenListe(zeigen, st, li) : ''}
     ${wetterTeil(tagStunden, st, v?.stunden || [])}
+    ${v ? `<h3>Die nächsten Tage</h3>${tageListe(r, v, tag)}<p class="still">Antippen zeigt den Tag oben an, ab dem Ansitz am Morgen.</p>` : ''}
     <button type="button" class="knopf haupt breit" data-x="windkarte">${sym('karte', 20)} Wind auf der Karte zeigen</button>
     <h3>Welcher Sitz?</h3>${l.length ? `<div class="liste">${l.slice(0, 12).map(x => zeile({ id: x.e.id, art: 'einrichtung', symbol: EINRICHTUNGEN[x.e.art].symbol, titel: sitzName(x.e), unter: x.gr.map(h).join(' · '), marke: x.aussen ? pille('außerhalb', 'schlecht') : marke(x.wi) })).join('')}</div><p class="still">Reihenfolge nach Wind, deinen Bewertungen, Sichtungen der letzten 60 Tage und Ruhezeit seit dem letzten Ansitz.</p>` : leer('kanzel', 'Noch keine Sitze eingetragen', 'Trage Kanzeln und Leitern ein und bewerte nach jedem Ansitz den Wind. Dann siehst du hier, wo es passt.')}
     <button type="button" class="knopf breit" data-x="windueb">${sym('wind', 20)} Windübersicht aller Sitze</button>
@@ -126,15 +143,17 @@ export function wetterSeite() {
 }
 /** Nach dem Aufbau: gewählte Stunde und gewählten Termin in die Mitte rücken */
 export function wetterMitte(el) {
-  for (const k of [$('.stunden [aria-pressed=true]', el), $('.quer :checked', el)?.parentElement]) if (k) { const l = k.closest('.stunden, .chips'); l.scrollLeft = k.offsetLeft - l.offsetLeft - l.clientWidth / 2 + k.offsetWidth / 2; }
+  for (const k of [$('.quer :checked', el)?.parentElement]) if (k) { const l = k.closest('.chips'); l.scrollLeft = k.offsetLeft - l.offsetLeft - l.clientWidth / 2 + k.offsetWidth / 2; }
 }
 const setze = t => { p.t = t; p.gewaehlt = Date.now(); seiteNeu('wetter'); };
 /** Termin aus der oberen Auswahl; 0 ist „Jetzt“ */
 export const wetterTermin = n => setze(Number(n) ? p.plan[n]?.t : null);
 /** Klick auf eine Stunde oder einen der nächsten Ansitze. → true, wenn erledigt */
 export function wetterKlick(e) {
-  const std = e.target.closest('[data-h]')?.dataset.h, n = e.target.closest('[data-p]')?.dataset.p;
-  if (std) setze(new Date(std)); else if (n) { wetterTermin(n); $('#seite').scrollTo({ top: 0, behavior: 'smooth' }); } else return false;
+  const std = e.target.closest('[data-h]')?.dataset.h, n = e.target.closest('[data-p]')?.dataset.p, d = e.target.closest('[data-tag]')?.dataset.tag;
+  if (std) setze(new Date(std));
+  else if (d) { const li = licht(new Date(d + 'T12:00'), ...aktivesRevier().mitte); setze(d === heute() ? null : li ? li.auf : new Date(d + 'T07:00')); $('#seite').scrollTo({ top: 0, behavior: 'smooth' }); }
+  else if (n) { wetterTermin(n); $('#seite').scrollTo({ top: 0, behavior: 'smooth' }); } else return false;
   return true;
 }
 // Restzeit des Büchsenlichts mitlaufen lassen

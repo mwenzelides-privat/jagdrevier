@@ -3,7 +3,7 @@
   --marke: #1d4a35; --marke-hell: #296949; --marke-dunkel: #153c2b; --salbei: #6fa889; --verlauf: linear-gradient(135deg, #296949, #153c2b);
   --grund: #f2f4f0; --flaeche: #fff; --feld: #fff; --text: #17221c; --text2: #55625a; --linie: #d6dcd5; --druck: #e6ece5;
   --gut: #1c6b3c; --gut-g: #dff1e4; --mittel: #7a4b00; --mittel-g: #fcecc9; --schlecht: #a01f17; --schlecht-g: #fbe0dc; --balken: #3f7f5d;
-  --nav: calc(64px + env(safe-area-inset-bottom)); --r: 14px;
+  --nav: calc(68px + env(safe-area-inset-bottom)); --r: 14px;
   color-scheme: light; font: 16px/1.45 system-ui, "Roboto", "Segoe UI", sans-serif;
 }
 .nacht {
@@ -30,9 +30,9 @@ body[data-tab=karte] #seite { display: none; } body:not([data-tab=karte]) #karte
 .breite { max-width: 760px; margin: 0 auto; display: grid; gap: 12px; grid-auto-rows: max-content; grid-template-columns: minmax(0, 1fr); }
 .breite > h2 { font-size: 1.5rem; } .breite h3, .blatt h3 { font-size: 1.02rem; margin-top: 8px; }
 nav { position: fixed; inset: auto 0 0 0; height: var(--nav); padding-bottom: env(safe-area-inset-bottom); display: flex; background: var(--flaeche); border-top: 1px solid var(--linie); z-index: 20; }
-nav button { flex: 1; display: grid; place-content: center; justify-items: center; gap: 2px; font-size: .75rem; color: var(--text2); }
+nav button { flex: 1; display: grid; grid-template-rows: 44px auto; align-content: center; align-items: center; justify-items: center; gap: 1px; font-size: .75rem; color: var(--text2); }
 nav button[aria-current] { color: var(--marke-hell); font-weight: 650; } .nacht nav button[aria-current] { color: var(--text); }
-nav button[data-tab=neu] .sym { width: 46px; height: 46px; padding: 10px; border-radius: 50%; background: var(--verlauf); color: #fff; margin-top: -12px; box-shadow: 0 3px 10px #0004; }
+nav button[data-tab=neu] .sym { width: 42px; height: 42px; padding: 9px; border-radius: 50%; background: var(--verlauf); color: #fff; box-shadow: 0 2px 6px #0003; }
 
 /* Karte */
 .k-oben { position: absolute; top: calc(10px + env(safe-area-inset-top)); left: 10px; right: 10px; display: flex; justify-content: space-between; gap: 8px; pointer-events: none; z-index: 2; }
@@ -129,7 +129,13 @@ details { margin: 12px 0; } summary { cursor: pointer; min-height: 48px; display
 .wl-chips, .wl-sitze { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -12px; padding: 0 12px; } .wl-chips button, .wl-sitze button { flex: none; min-height: 40px; padding: 0 13px; border-radius: 20px; border: 1px solid var(--linie); font-size: .88rem; white-space: nowrap; } .wl-chips [aria-pressed=true] { background: var(--marke-hell); color: #fff; border-color: transparent; font-weight: 620; }
 .wl-sitze button { font-weight: 600; } .wl-sitze .gut { background: var(--gut-g); color: var(--gut); } .wl-sitze .mittel { background: var(--mittel-g); color: var(--mittel); } .wl-sitze .schlecht { background: var(--schlecht-g); color: var(--schlecht); } #windleiste .reihe { flex-wrap: nowrap; } #windleiste .knopf { flex: 1; min-height: 42px; padding: 0 8px; font-size: .9rem; }
 .windan .k-rechts { bottom: calc(var(--wl, 250px) + 34px); } .windan .leaflet-bottom.leaflet-left { bottom: calc(var(--wl, 250px) + 30px); } .windan .leaflet-bottom.leaflet-right { bottom: calc(var(--wl, 250px) + 8px); } .modus #windleiste { display: none; }
-.stunden { display: flex; gap: 4px; overflow-x: auto; margin: 0 -14px; padding: 2px 14px 6px; scrollbar-width: thin; } .stunden button { flex: none; width: 54px; display: grid; justify-items: center; gap: 3px; padding: 8px 0; border: 1px solid var(--linie); border-radius: 12px; background: var(--flaeche); font-size: .85rem; text-align: center; font-variant-numeric: tabular-nums; } .stunden [aria-pressed=true] { border: 2px solid var(--marke-hell); padding: 7px 0; background: var(--druck); }
+.stdliste { background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); overflow: hidden; font-variant-numeric: tabular-nums; }
+.stdliste > * { display: grid; grid-template-columns: 3.6em 1fr 1.25fr 1fr .9fr; align-items: center; gap: 6px; width: 100%; padding: 7px 12px 7px 10px; border-left: 6px solid var(--linie); text-align: left; }
+.stdliste > * + * { border-top: 1px solid var(--linie); } .stdliste .sk { font-size: .75rem; color: var(--text2); padding-block: 6px; border-left-color: transparent; }
+.stdliste .sw { display: flex; align-items: center; gap: 6px; font-weight: 600; } .stdliste small { color: var(--text2); } .stdliste > :nth-child(n) > :nth-child(n+3) { text-align: right; }
+.stdliste .sw .pfeil, .tagz .pfeil { display: inline-grid; } .stdliste .tag { border-left-color: var(--l-tag); } .stdliste .daemmer { border-left-color: var(--l-daemmer); } .stdliste .dunkel { border-left-color: var(--l-dunkel); }
+.stdliste [aria-pressed=true] { background: var(--druck); box-shadow: inset 0 0 0 2px var(--marke-hell); } button.zeile.tagz[aria-pressed=true] { background: var(--druck); }
+.tagz small { display: flex; flex-wrap: wrap; gap: 2px 14px; -webkit-line-clamp: unset; } .tw { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; } .tagz .zr { font-weight: 600; }
 
 /* Sitzbewertung */
 .rose > button, .rose > i.w-N, .rose > i.w-NO, .rose > i.w-O, .rose > i.w-SO, .rose > i.w-S, .rose > i.w-SW, .rose > i.w-W, .rose > i.w-NW { position: absolute; inset: auto; width: 54px; height: 54px; margin: -27px; font-style: normal; color: inherit; } .rose > em { position: absolute; inset: 0; margin: auto; width: 26px; height: 26px; color: var(--text2); }
@@ -162,7 +168,7 @@ div.zeile > .knopf { flex: none; }
 .lichtzeiten { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; } .lichtzeiten div { display: grid; gap: 2px; padding: 10px 14px; background: var(--flaeche); border: 1px solid var(--linie); border-radius: var(--r); } .lichtzeiten b { font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.2; } .lichtzeiten .stark { border: 2px solid var(--marke-hell); padding: 9px 13px; }
 @media (min-width: 560px) { .lichtzeiten { grid-template-columns: repeat(4, 1fr); } }
 .lichtband { position: relative; height: 46px; margin: 2px 0; display: flex; justify-content: space-between; align-items: flex-end; font-size: .75rem; color: var(--text2); font-variant-numeric: tabular-nums; } .lichtband::before { content: ""; position: absolute; inset: 0 0 auto; height: 16px; border-radius: 8px; background: var(--l-dunkel); } .lichtband i { position: absolute; top: 0; height: 16px; } .lichtband .daemmer { background: var(--l-daemmer); } .lichtband .tag { background: var(--l-tag); } .lichtband .mond { top: 20px; height: 5px; border-radius: 3px; background: var(--l-mond); } .lichtband .jetzt { top: -3px; width: 4px; height: 31px; margin-left: -2px; border-radius: 2px; background: var(--text); box-shadow: 0 0 0 2px var(--grund); }
-.rest { font-weight: 650; } .stunden button { border-top: 5px solid var(--linie); } .stunden .tag { border-top-color: var(--l-tag); } .stunden .daemmer { border-top-color: var(--l-daemmer); } .stunden .dunkel { border-top-color: var(--l-dunkel); } .stunden button[aria-pressed=true] { border-top-width: 5px; }
+.rest { font-weight: 650; }
 /* Kontrollbogen: nur im Druck sichtbar, A4 quer, immer schwarz auf weiß */
 button.chip { padding: 0; } .mangelteil { display: grid; gap: 14px; } #druck { display: none; }
 @page { size: A4 landscape; margin: 14mm 14mm 12mm; }
