@@ -122,6 +122,15 @@ export const EINRICHTUNGEN = {
   klaerung: { n: 'Klärungspunkt', symbol: 'frage' }, sonst: { n: 'Sonstige Einrichtung', symbol: 'pin' },
 };
 
+/** Was die Karte an Einrichtungen zeigt. Ohne eigene Wahl nur die Ansitzeinrichtungen. */
+export const EINRICHTUNG_GRUPPEN = {
+  ansitz: { n: 'Hochsitze, Kanzeln, Leitern', h: 'auch Schirme, mobile Sitze, Klettersitze', arten: ['kanzel', 'leiter', 'hochsitz', 'schirm', 'mobil', 'kletter'] },
+  bock: { n: 'Drückjagdböcke', arten: ['bock'] },
+  kirrung: { n: 'Kirrungen, Salzlecken, Fütterungen', h: 'auch Luderplätze', arten: ['kirrung', 'salz', 'fuetterung', 'luder'] },
+  sonst: { n: 'Sonstiges', h: 'Wildkameras, Wildäcker, Parkplätze, Hütten, Klärungspunkte …' },
+};
+export const gruppeVon = art => Object.keys(EINRICHTUNG_GRUPPEN).find(k => EINRICHTUNG_GRUPPEN[k].arten?.includes(art)) || 'sonst';
+
 export const FLAECHEN = {
   grenze: { n: 'Reviergrenze', farbe: '#e4002b', form: 'polygon' },
   bezirk: { n: 'Pirschbezirk / Teilrevier', farbe: '#ff8a00', form: 'polygon' },

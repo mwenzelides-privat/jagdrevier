@@ -6,7 +6,7 @@ import { bewertungAbschnitt, bewertungFormular } from './bewertung.js';
 import { EINRICHTUNGEN, WIND } from './stamm.js';
 import { abstand } from './geo.js';
 import { lebendig, zeile, leer, pille, hinweis, werte, bilder, fotoFeld, fotosAn, ortFeld, ortAn, navigieren } from './bausteine.js';
-import { springe, istAussen } from './karte.js';
+import { springe, istAussen, zeigeArt } from './karte.js';
 import { kontrolleFormular, kontrolleVon } from './kontrolle.js';
 import { ereignisFormular, ereignisZeile, ereignisZeigen } from './ereignisse.js';
 import { geheZu } from './app.js';
@@ -48,7 +48,7 @@ export function einrichtungFormular(id, vorgabe = {}) {
     laeuft = true;
     const d = new FormData(f), art = d.get('art');
     await speichere('einrichtungen', { ...a, revierId: a.revierId || r.id, art, name: d.get('name').trim(), lat: o.lat, lng: o.lng, wind: EINRICHTUNGEN[art].sitz ? d.getAll('wind') : [], zustand: d.get('zustand'), geprueft: d.get('geprueft'), standort: d.get('standort').trim(), notiz: d.get('notiz').trim(), fotos: fotos.ids });
-    gespeichert = true; await b.schliessen(); melde('Einrichtung gespeichert.');
+    gespeichert = true; await b.schliessen(); melde('Einrichtung gespeichert.'); zeigeArt(art);
   };
 }
 
@@ -70,7 +70,7 @@ export function einrichtungZeigen(id) {
     if (x === 'aendern') einrichtungFormular(id);
     if (x === 'ansitz') { await b.schliessen(); ereignisFormular(null, { art: 'ansitz', einrichtungId: id, lat: e.lat, lng: e.lng }); }
     if (x === 'kontrolle') kontrolleFormular(id);
-    if (x === 'karte') { await b.schliessen(); geheZu('karte'); springe([e.lat, e.lng]); }
+    if (x === 'karte') { await b.schliessen(); geheZu('karte'); springe([e.lat, e.lng]); zeigeArt(e.art); }
     if (x === 'navi') navigieren(e);
     if (x === 'weg' && await frage('Einrichtung löschen?', `„${e.name || EINRICHTUNGEN[e.art].n}“ wird gelöscht. Ereignisse an diesem Ort bleiben erhalten.`, 'Löschen')) {
       const f = e.fotos || []; await speichereAlle([['einrichtungen', { ...e, geloescht: true }], ...bewertungenVon(id).map(x => ['bewertungen', { ...x, geloescht: true }])]); await fotosLoeschen(f); melde('Einrichtung gelöscht.');

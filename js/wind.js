@@ -6,7 +6,7 @@ import { licht } from './himmel.js';
 import { lichtTeil, wetterTeil, helligkeit, restText } from './jagdwetter.js';
 import { wetter, stunde, GUETE } from './wetter.js';
 import { zeile, pille, hinweis, leer, intervallHinweis, scheinHinweis, scheinKurz } from './bausteine.js';
-import { windZeigen, springe, zeigeRevier, revierImBlick, istAussen } from './karte.js';
+import { windZeigen, springe, zeigeRevier, revierImBlick, istAussen, zeigeArt } from './karte.js';
 import { eignung, note, WORT, ZEICHEN } from './eignung.js';
 import { ereignisseBei, einrichtungZeigen } from './einrichtungen.js';
 import { sitze, sitzName, windUebersicht } from './bewertung.js';
@@ -92,7 +92,7 @@ function leisteBauen(r) {
     if (x === 'zu') windAus(); else if (x === 'vor') { i = Math.max(0, i - 1); stelle(); } else if (x === 'nach') { i = Math.min(w.stunden.length - 1, i + 1); stelle(); }
     else if (x === 'plan') wetterZeigen(new Date(w.stunden[i].zeit)); else if (x === 'matrix') windUebersicht(w.stunden[i].wind);
     else if (k.dataset.t) { i = Math.max(0, w.stunden.indexOf(stunde(w, Number(k.dataset.t)))); stelle(); }
-    else if (k.dataset.s) { const e2 = sitze().find(y => y.id === k.dataset.s); if (e2) { springe([e2.lat, e2.lng], 16); einrichtungZeigen(e2.id); } }
+    else if (k.dataset.s) { const e2 = sitze().find(y => y.id === k.dataset.s); if (e2) { springe([e2.lat, e2.lng], 16); zeigeArt(e2.art); einrichtungZeigen(e2.id); } }
   };
 }
 let malen;

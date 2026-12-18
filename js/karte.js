@@ -1,7 +1,7 @@
 // Revierkarte (Leaflet, liegt lokal in lib/). Amtliche Karten der Bayerischen Vermessungsverwaltung.
 import { $, $$, h, sym, melde, blatt, ebene, frage, wahl, chips, zahl, datum, tageSeit, jagdjahr, heute, lokal, kartenblattZu } from './hilfen.js';
 import { D, alle, hole, imRevier, aktivesRevier, reviere, einst, setzeEinst, speichere } from './daten.js';
-import { EINRICHTUNGEN, EREIGNISSE, FLAECHEN } from './stamm.js';
+import { EINRICHTUNGEN, EREIGNISSE, FLAECHEN, EINRICHTUNG_GRUPPEN, gruppeVon } from './stamm.js';
 import { abstand, flaeche, laenge, innen, randabstand, kreuztSich } from './geo.js';
 import { wetter, stunde } from './wetter.js';
 import { eignung, ZEICHEN } from './eignung.js';
@@ -30,8 +30,20 @@ export const ZUSATZ = {
 const Kachel = L.TileLayer.extend({ getTileUrl(c) { return this.options.adresse(c.z, c.x, c.y); } });
 const kachel = (k, z = 1) => new Kachel('', { adresse: k.url, maxNativeZoom: k.max, maxZoom: 21, minZoom: k.min || 5, attribution: k.quelle, crossOrigin: 'anonymous', zIndex: z, keepBuffer: 3 });
 
-const STANDARD = { karte: 'luft', flur: false, gemarkung: false, wege: true, einrichtungen: true, ereignisse: true, wind: false, zeitraum: '365', wild: '' };
-export const ansicht = () => ({ ...STANDARD, ...einst('ansicht', {}) });
+const STANDARD = { karte: 'luft', flur: false, gemarkung: false, wege: true, einrichtungen: true, zeigen: ['ansitz'], ereignisse: true, wind: false, zeitraum: '365', wild: '' };
+export const ansicht = () => {
+  const g = einst('ansicht', {}), a = { ...STANDARD, ...g };
+  if (!g.zeigen && g.einrichtungen === false) a.zeigen = []; // wer vor 0.7.3 alle Einrichtungen ausgeblendet hatte
+  return a;
+};
+/** Wird diese Einrichtung auf der Karte gezeigt? */
+export const sichtbar = (e, a = ansicht()) => !!e && a.zeigen.includes(gruppeVon(e.art));
+/** Blendet die Gruppe einer Einrichtung ein, wenn sie gerade ausgeblendet ist (nach Anlegen oder „Auf der Karte“). */
+export async function zeigeArt(art) {
+  const a = ansicht(), g = gruppeVon(art); if (a.zeigen.includes(g)) return;
+  await setzeEinst('ansicht', { ...einst('ansicht', {}), zeigen: [...a.zeigen, g], einrichtungen: true }); zeichne();
+  melde(`Auf der Karte werden jetzt auch ${EINRICHTUNG_GRUPPEN[g].n} gezeigt.`);
+}
 
 let karte, grund = [], gruppe = {}, aktionen = {}, zeigtRevier = null;
 let ortung = null, folgen = false, standort = null, ortMarke = null, ortKreis = null, modus = null;
@@ -133,7 +145,7 @@ export async function zeichne() {
   }
   const amSitz = new Map();
   if (a.ereignisse) for (const e of ereignisFilter().sort((x, y) => y.zeit.localeCompare(x.zeit))) {
-    const s = EREIGNISSE[e.art] || EREIGNISSE.sonstiges, sitz = a.einrichtungen && hole('einrichtungen', e.einrichtungId);
+    const s = EREIGNISSE[e.art] || EREIGNISSE.sonstiges; let sitz = hole('einrichtungen', e.einrichtungId); if (!sichtbar(sitz, a)) sitz = null;
     if (sitz && abstand([e.lat, e.lng], [sitz.lat, sitz.lng]) < 60) { // rings um den Sitz auffächern, sonst verdeckt er die Einträge
       if (e.art === 'ansitz') continue;
       const n = amSitz.get(sitz.id) || 0, w = (n * 45 - 70) * Math.PI / 180; amSitz.set(sitz.id, n + 1); if (n > 5) continue;
@@ -141,7 +153,7 @@ export async function zeichne() {
     }
     marke([e.lat, e.lng], 'ereignis', s.farbe, s.symbol, `${s.n}${e.wildart ? ' ' + e.wildart : ''}, ${datum(e.zeit)}`, '', () => aktionen.ereignis(e.id)).addTo(gruppe.ereignisse);
   }
-  if (a.einrichtungen) for (const e of imRevier('einrichtungen')) {
+  for (const e of imRevier('einrichtungen').filter(e => sichtbar(e, a))) {
     const s = EINRICHTUNGEN[e.art] || EINRICHTUNGEN.sonst, w = s.sitz && (windPlan || a.wind) ? eignung(e, (windPlan || windJetzt)?.wind)?.stufe : null;
     const extra = (w && e.zustand !== 'gesperrt' ? `<b class="ampel ${w}">${ZEICHEN[w]}</b>` : e.zustand && e.zustand !== 'gut' ? '<b class="ampel schlecht">!</b>' : '') + (e.name ? `<em>${h(e.name)}</em>` : '');
     marke([e.lat, e.lng], 'einrichtung', '#173f2d', s.symbol, e.name || s.n, extra, () => aktionen.einrichtung(e.id)).addTo(gruppe.einrichtungen);
@@ -153,7 +165,9 @@ export function zeigeRevier() {
   const p = grenzen().flatMap(f => f.punkte), q = p.length ? p : imRevier('einrichtungen').map(e => [e.lat, e.lng]);
   // Unter den Revierknöpfen und über Windleiste oder Knopfreihe bleiben
   const k = document.body.classList, unten = k.contains('mitkarte') && innerWidth < 900 ? 92 : k.contains('windan') ? $('#windleiste').offsetHeight + 40 : 30;
-  if (q.length > 1) karte.fitBounds(q, { paddingTopLeft: [30, 66], paddingBottomRight: [30, unten], maxZoom: 17 }); else karte.setView(q[0] || r.mitte, q.length ? 16 : r.zoom || 13);
+  // feiner einpassen als die Zoomstufen beim Bedienen, damit das Revier den Bildschirm füllt
+  if (q.length > 1) { const z = karte.options.zoomSnap; karte.options.zoomSnap = 0.1; karte.fitBounds(q, { paddingTopLeft: [24, 62], paddingBottomRight: [24, unten], maxZoom: 17 }); karte.options.zoomSnap = z; }
+  else karte.setView(q[0] || r.mitte, q.length ? 16 : r.zoom || 13);
 }
 /** Ist das ganze Revier zu sehen? Dann darf die Windansicht den Ausschnitt anpassen, sonst bleibt er stehen. */
 export function revierImBlick() { const p = grenzen().flatMap(f => f.punkte); return !p.length || karte.getBounds().contains(L.latLngBounds(p)); }
@@ -278,16 +292,18 @@ function ebenenBlatt() {
   const a = ansicht(), arten = [...new Set(imRevier('ereignisse').map(e => e.wildart).filter(Boolean))].sort();
   const schalter = (n, t, an, hinweis = '') => `<label class="schalter"><span>${t}${hinweis ? `<small>${hinweis}</small>` : ''}</span><input type="checkbox" name="${n}" ${an ? 'checked' : ''}><i></i></label>`;
   const b = blatt({ titel: 'Karte und Ebenen', klasse: 'halb aufkarte', beiZu: () => { ebenenOffen = null; }, inhalt: `<form>
+    <h3>Einrichtungen auf der Karte</h3>${Object.entries(EINRICHTUNG_GRUPPEN).map(([k, g]) => schalter('z_' + k, g.n, a.zeigen.includes(k), g.h || '')).join('')}
     <h3>Kartengrundlage</h3>${chips('karte', Object.entries(KARTEN).map(([k, v]) => [k, v.n]), a.karte)}
     <h3>Amtliche Grenzen</h3>${schalter('flur', 'Flurstücke', a.flur, 'sichtbar ab Zoomstufe 15, nur Bayern')}${schalter('gemarkung', 'Gemarkungsgrenzen', a.gemarkung)}
-    <h3>Revier</h3>${schalter('einrichtungen', 'Einrichtungen', a.einrichtungen)}${schalter('wind', 'Wind-Ampel an den Sitzen', a.wind, 'auch ohne Windansicht: passt der aktuelle Wind zu deinen Bewertungen?')}${schalter('wege', 'Forst- und Rückewege', a.wege)}${schalter('ereignisse', 'Ereignisse', a.ereignisse)}
+    <h3>Revier</h3>${schalter('wind', 'Wind-Ampel an den Sitzen', a.wind, 'auch ohne Windansicht: passt der aktuelle Wind zu deinen Bewertungen?')}${schalter('wege', 'Forst- und Rückewege', a.wege)}${schalter('ereignisse', 'Ereignisse', a.ereignisse)}
     <div class="zwei"><label class="feld"><span>Zeitraum</span>${wahl('zeitraum', [['30', 'Letzte 30 Tage'], ['90', 'Letzte 90 Tage'], ['365', 'Letzte 12 Monate'], ['jj', 'Aktuelles Jagdjahr'], ['alle', 'Alle']], a.zeitraum)}</label>
     <label class="feld"><span>Wildart</span>${wahl('wild', [['', 'Alle'], ...arten], a.wild)}</label></div></form>
     <button type="button" class="knopf breit" id="k-offline">${sym('laden')} Karte für unterwegs speichern</button>` });
   ebenenOffen = b;
   $('form', b.el).addEventListener('change', async e => {
     const f = e.currentTarget.elements; const neu = { karte: f.karte.value, zeitraum: f.zeitraum.value, wild: f.wild.value };
-    for (const n of ['flur', 'gemarkung', 'wege', 'einrichtungen', 'wind', 'ereignisse']) neu[n] = f[n].checked;
+    for (const n of ['flur', 'gemarkung', 'wege', 'wind', 'ereignisse']) neu[n] = f[n].checked;
+    neu.zeigen = Object.keys(EINRICHTUNG_GRUPPEN).filter(k => f['z_' + k].checked); neu.einrichtungen = neu.zeigen.length > 0;
     await setzeEinst('ansicht', neu); grundkarte(); zeichne(); if (neu.wind) windHolen();
   });
   $('#k-offline', b.el).onclick = () => offlineBlatt();
