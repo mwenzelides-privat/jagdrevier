@@ -154,7 +154,14 @@ export function sicherungBlatt() {
   b.el.addEventListener('click', async e => { const k = e.target.closest('[data-s]'); if (!k) return; k.disabled = true; try { const t = await sicherung(VERSION, k.dataset.s === '1'); if (await dateiAusgeben(`Jagdrevier-Sicherung ${lokal().replace('T', ' ').replace(':', '-')}.json`, t, 'application/json')) { await setzeEinst('gesichert', heute()); melde('Sicherung erstellt.'); } } catch (x) { melde('Sicherung fehlgeschlagen: ' + x.message, 'fehler'); } k.disabled = false; });
   b.el.addEventListener('change', async e => {
     const fs = [...(e.target.files || [])]; if (!fs.length) return; melde('Daten werden geladen …');
-    try { const r = { neu: 0, aktualisiert: 0, gleich: 0, fotos: 0 }; for (const f of fs) { const x = await einspielen(await f.text()); for (const k in r) r[k] += x[k] || 0; } await b.schliessen(); geheZu('karte'); zeigeRevier(); const t = `${r.neu} neu, ${r.aktualisiert} aktualisiert, ${r.gleich} unverändert, ${r.fotos} Fotos.`; blatt({ titel: 'Daten geladen', klasse: 'halb', inhalt: hinweis(t, 'gut') }); } catch (x) { melde(x.message, 'fehler'); }
+    // Jede Datei für sich: eine ungültige hält die anderen nicht auf
+    const r = { neu: 0, aktualisiert: 0, gleich: 0, fotos: 0 }, fehl = []; let ok = 0;
+    for (const f of fs) { try { const x = await einspielen(await f.text()); ok++; for (const k in r) r[k] += x[k] || 0; } catch (x) { fehl.push(`${f.name}: ${x.message}`); } }
+    e.target.value = '';
+    if (!ok) return melde(fehl.join(' '), 'fehler');
+    await b.schliessen(); geheZu('karte'); zeigeRevier();
+    const t = `${r.neu} neu, ${r.aktualisiert} aktualisiert, ${r.gleich} unverändert, ${r.fotos} Fotos.`;
+    blatt({ titel: 'Daten geladen', klasse: 'halb', inhalt: hinweis(t, 'gut') + (fehl.length ? hinweis(`Nicht geladen:<br>${fehl.map(h).join('<br>')}`, 'schlecht') : '') });
   });
 }
 function einstBlatt() {

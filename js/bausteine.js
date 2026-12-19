@@ -112,7 +112,8 @@ export function naechsteEinrichtung(pos, m = 40) {
 /** Nur übernehmen, wenn man wirklich im oder beim Revier steht – sonst landen zu Hause nachgetragene Einträge am Wohnort. */
 export function beimRevier(pos) {
   const l = [...grenzen().flatMap(f => f.punkte), ...imRevier('einrichtungen').map(e => [e.lat, e.lng])];
-  return !l.length || lage(pos)?.stufe === 'gut' || l.some(p => abstand(p, pos) < 700);
+  const s = lage(pos)?.stufe;
+  return !l.length || s === 'gut' || s === 'mittel' || l.some(p => abstand(p, pos) < 700);
 }
 export function ortFeld(mitSitz) {
   const l = imRevier('einrichtungen').sort((a, b) => (a.name || '').localeCompare(b.name || '', 'de'));

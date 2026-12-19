@@ -24,7 +24,7 @@ const dreht = s => s.guete ? ' · unsicher' : '';
 const tagLang = d => { const t = new Date(d + 'T12:00'), n = d === heute() ? 'Heute' : d === lokal(new Date(Date.now() + TAG)).slice(0, 10) ? 'Morgen' : t.toLocaleDateString('de-DE', { weekday: 'long' }); return `${n}, ${d.slice(8, 10)}.${d.slice(5, 7)}.`; };
 /** Stunden des gewählten Tages als gut lesbare Liste (heute erst ab der laufenden Stunde) */
 function stundenListe(l, st, li) {
-  return `<div class="stdliste"><div class="sk" aria-hidden="true"><span>Uhr</span><span>Wind</span><span>km/h, Böen</span><span>Temp.</span><span>Regen</span></div>${l.map(x => `<button type="button" class="${li ? helligkeit(x.zeit, li) : ''}" data-h="${x.zeit}" aria-pressed="${x === st}"><b>${uhr(x.zeit)}</b><span class="sw">${pfeil(x, 18)}${x.wind}</span><span>${Math.round(x.kmh)}<small> / ${Math.round(x.boe)}</small></span><span>${Math.round(x.temp)} °C</span><span>${x.regen ?? 0} %</span></button>`).join('')}</div>
+  return `<div class="stdliste"><div class="sk" aria-hidden="true"><span>Uhr</span><span>Wind</span><span>km/h, Böen</span><span>Temp.</span><span>Regen</span></div>${l.map(x => `<button type="button" class="${li ? helligkeit(x.zeit, li) : ''}" data-h="${x.ms ?? x.zeit}" aria-pressed="${x === st}"><b>${uhr(x.zeit)}</b><span class="sw">${pfeil(x, 18)}${x.wind}</span><span>${Math.round(x.kmh)}<small> / ${Math.round(x.boe)}</small></span><span>${Math.round(x.temp)} °C</span><span>${x.regen ?? 0} %</span></button>`).join('')}</div>
     <p class="still">Antippen zeigt die Stunde oben an. Der farbige Rand links zeigt das Licht: gelb Tag, orange Dämmerung, dunkel kein Büchsenlicht.</p>`;
 }
 /** Heute und die nächsten Tage: Wind früh und abends, Temperatur, Regenrisiko */
@@ -74,15 +74,17 @@ export async function windAnsicht(zeit) {
 }
 export function windAus() { an = false; $('#windleiste').hidden = true; document.body.classList.remove('windan'); windZeigen(null); $('#k-wind').setAttribute('aria-pressed', 'false'); }
 /** Nach einem Revierwechsel: gleiche Uhrzeit, neues Revier */
-export const windNeu = () => { if (an) windAnsicht(new Date(w.stunden[i].zeit)); };
+export const windNeu = () => { if (an) windAnsicht(new Date(w.stunden[i].ms ?? w.stunden[i].zeit)); };
 /** Nach geänderten Bewertungen oder Einträgen */
 export const windListe = () => { if (an) sitzChips(); };
 
+/** Zeitpunkt eines Chips; „Jetzt“ gilt immer beim Antippen, nicht beim Öffnen der Leiste */
+const chipZeit = k => k.dataset.t === 'jetzt' ? Date.now() : Number(k.dataset.t);
 function leisteBauen(r) {
   const l = $('#windleiste'), a = ansitze(r, 4).filter(x => stunde(w, x.t)).slice(0, 6);
   l.innerHTML = `<div class="wl-kopf"><div data-kopf></div><button type="button" class="rund" data-x="zu" aria-label="Windansicht schließen">${sym('zu', 20)}</button></div>
     <div class="wl-zeit"><button type="button" class="rund" data-x="vor" aria-label="Eine Stunde früher">${sym('zurueck', 20)}</button><input type="range" min="0" max="${w.stunden.length - 1}" step="1" aria-label="Zeitpunkt"><button type="button" class="rund" data-x="nach" aria-label="Eine Stunde später">${sym('weiter', 20)}</button></div>
-    <div class="wl-chips"><button type="button" data-t="${Date.now()}">Jetzt</button>${a.map(x => `<button type="button" data-t="${+x.t}">${h(x.n)}</button>`).join('')}</div>
+    <div class="wl-chips"><button type="button" data-t="jetzt">Jetzt</button>${a.map(x => `<button type="button" data-t="${+x.t}">${h(x.n)}</button>`).join('')}</div>
     <div class="wl-sitze" data-sitze></div>
     <div class="reihe"><button type="button" class="knopf" data-x="plan">Vorhersage und Plan</button><button type="button" class="knopf" data-x="matrix">Windübersicht</button></div>`;
   l.hidden = false; document.body.classList.add('windan'); $('#k-wind').setAttribute('aria-pressed', 'true');
@@ -90,17 +92,17 @@ function leisteBauen(r) {
   l.onclick = e => {
     const k = e.target.closest('button'); if (!k) return; const x = k.dataset.x;
     if (x === 'zu') windAus(); else if (x === 'vor') { i = Math.max(0, i - 1); stelle(); } else if (x === 'nach') { i = Math.min(w.stunden.length - 1, i + 1); stelle(); }
-    else if (x === 'plan') wetterZeigen(new Date(w.stunden[i].zeit)); else if (x === 'matrix') windUebersicht(w.stunden[i].wind);
-    else if (k.dataset.t) { i = Math.max(0, w.stunden.indexOf(stunde(w, Number(k.dataset.t)))); stelle(); }
+    else if (x === 'plan') wetterZeigen(new Date(w.stunden[i].ms ?? w.stunden[i].zeit)); else if (x === 'matrix') windUebersicht(w.stunden[i].wind);
+    else if (k.dataset.t) { i = Math.max(0, w.stunden.indexOf(stunde(w, chipZeit(k)))); stelle(); }
     else if (k.dataset.s) { const e2 = sitze().find(y => y.id === k.dataset.s); if (e2) { springe([e2.lat, e2.lng], 16); zeigeArt(e2.art); einrichtungZeigen(e2.id); } }
   };
 }
 let malen;
 function stelle() {
-  const s = w.stunden[i], t = new Date(s.zeit), l = $('#windleiste'), sp = gesperrt(aktivesRevier(), t);
+  const s = w.stunden[i], t = new Date(s.ms ?? s.zeit), l = $('#windleiste'), sp = gesperrt(aktivesRevier(), t);
   $('[data-kopf]', l).innerHTML = `${pfeil(s, 34)}<span><b>${tagName(t)}, ${uhr(s.zeit)} Uhr · Wind aus ${WINDLANG[s.wind]}, ${Math.round(s.kmh)} km/h</b><small>${s.guete ? GUETE[s.guete] : `Böen ${Math.round(s.boe)} km/h · ${Math.round(s.temp)} °C · ${h(s.text)} · Regen ${s.regen ?? 0} %`}${w.veraltet ? ' Vorhersage ist veraltet.' : ''}</small>${sp.length ? `<small class="schlecht">${h(sp.join(' · '))}</small>` : ''}</span>`;
   $('input', l).value = i; $('input', l).setAttribute('aria-valuetext', `${tagName(t)}, ${uhr(s.zeit)} Uhr`);
-  for (const k of $$('[data-t]', l)) k.setAttribute('aria-pressed', String(stunde(w, Number(k.dataset.t)) === s));
+  for (const k of $$('[data-t]', l)) k.setAttribute('aria-pressed', String(stunde(w, chipZeit(k)) === s));
   sitzChips(); clearTimeout(malen); malen = setTimeout(() => { if (an) windZeigen(w.stunden[i]); }, 60);
   document.body.style.setProperty('--wl', l.offsetHeight + 'px');
 }
@@ -118,6 +120,8 @@ async function nachladen(r) {
   // Ohne frischen Stand bald wieder versuchen
   Object.assign(p, { v, geladen: true, geholt: Date.now() - (v && !v.veraltet ? 0 : 13 * 6e4) }); seiteNeu('wetter');
 }
+// Empfang wieder da: nach einem Fehlschlag die Wartezeit aufheben und gleich neu laden
+addEventListener('online', () => { if (p.geladen && (!p.v || p.v.veraltet)) { p.geholt = 0; seiteNeu('wetter'); } });
 const planVon = r => [{ t: new Date(), n: 'Jetzt' }, ...ansitze(r)];
 /** Inhalt des Reiters „Wetter“ */
 export function wetterSeite() {
@@ -126,11 +130,13 @@ export function wetterSeite() {
   if (p.t && (Date.now() - (p.gewaehlt || 0) > 30 * 6e4 || new Date(p.t).toDateString() !== new Date().toDateString()) && Date.now() - p.t > STD) p.t = null;
   if (p.laedt !== r.id && Date.now() - p.geholt > 15 * 6e4) nachladen(r);
   const t = p.t || new Date(), v = p.v, plan = p.plan = planVon(r);
-  const li = licht(t, ...r.mitte), st = stunde(v, t), l = rangliste(st), tag = lokal(t).slice(0, 10), gew = plan.findIndex(x => Math.abs(x.t - t) < STD / 2), istHeute = tag === heute();
+  const li = licht(t, ...r.mitte), st = stunde(v, t), l = rangliste(st), tag = lokal(t).slice(0, 10), istHeute = tag === heute();
+  // Erst der genau gewählte Termin, sonst der nächste innerhalb einer halben Stunde
+  let gew = p.t ? plan.findIndex(x => +x.t === +t) : 0; if (gew < 0) gew = plan.findIndex(x => Math.abs(x.t - t) < STD / 2);
   const tagStunden = v?.stunden.filter(x => x.zeit.startsWith(tag)) || [], ab = Date.now() - STD, zeigen = istHeute ? tagStunden.filter(x => +new Date(x.zeit) > ab) : tagStunden;
   return `<div class="quer">${chips('wann', plan.map((x, n) => [String(n), x.n]), gew < 0 ? '' : String(gew))}</div>
     ${scheinHinweis(r, lokal(t), { knopf: true })}${intervallHinweis(r, lokal(t))}
-    <div class="wetter">${st ? `${pfeil(st)}<div><b>${tagName(t)}, ${uhr(st.zeit)} Uhr: Wind aus ${WINDLANG[st.wind]}, ${Math.round(st.kmh)} km/h</b><small>Böen ${Math.round(st.boe)} km/h · ${Math.round(st.temp)} °C · ${h(st.text)} · Regenrisiko ${st.regen ?? 0} %${st.mm ? `, ${zahl(st.mm, 1)} mm` : ''}</small></div>` : `<div><b>${p.geladen ? 'Kein Wetter verfügbar' : 'Wetter wird geladen …'}</b><small>${p.geladen ? 'Ohne Empfang zeigt die Liste nur Sichtungen und Ruhezeiten.' : ''}</small></div>`}</div>
+    <div class="wetter">${st ? `${pfeil(st)}<div><b>${tagName(new Date(st.ms ?? st.zeit))}, ${uhr(st.zeit)} Uhr: Wind aus ${WINDLANG[st.wind]}, ${Math.round(st.kmh)} km/h</b><small>Böen ${Math.round(st.boe)} km/h · ${Math.round(st.temp)} °C · ${h(st.text)} · Regenrisiko ${st.regen ?? 0} %${st.mm ? `, ${zahl(st.mm, 1)} mm` : ''}</small></div>` : `<div><b>${p.geladen ? 'Kein Wetter verfügbar' : 'Wetter wird geladen …'}</b><small>${p.geladen ? 'Ohne Empfang zeigt die Liste nur Sichtungen und Ruhezeiten.' : ''}</small></div>`}</div>
     <h3>Licht und Mond ${istHeute ? 'heute' : `am ${datum(tag)}`}</h3>${lichtTeil(t, r.mitte, istHeute)}
     <h3>Wetter ${istHeute ? 'heute' : `am ${datum(tag)}`}</h3>${st?.guete ? hinweis(`${GUETE[st.guete]} Prüfe ihn vor Ort.`) : ''}${v?.veraltet ? hinweis(`Wetter vom ${datum(lokal(new Date(v.geholt)))}, ${uhr(new Date(v.geholt))} Uhr. Gerade ist kein neuer Stand abrufbar.`) : ''}
     ${zeigen.length ? stundenListe(zeigen, st, li) : ''}
@@ -151,7 +157,7 @@ export const wetterTermin = n => setze(Number(n) ? p.plan[n]?.t : null);
 /** Klick auf eine Stunde oder einen der nächsten Ansitze. → true, wenn erledigt */
 export function wetterKlick(e) {
   const std = e.target.closest('[data-h]')?.dataset.h, n = e.target.closest('[data-p]')?.dataset.p, d = e.target.closest('[data-tag]')?.dataset.tag;
-  if (std) setze(new Date(std));
+  if (std) setze(new Date(/^\d+$/.test(std) ? Number(std) : std)); // ms: auch die doppelte Stunde im Oktober eindeutig
   else if (d) { const li = licht(new Date(d + 'T12:00'), ...aktivesRevier().mitte); setze(d === heute() ? null : li ? li.auf : new Date(d + 'T07:00')); $('#seite').scrollTo({ top: 0, behavior: 'smooth' }); }
   else if (n) { wetterTermin(n); $('#seite').scrollTo({ top: 0, behavior: 'smooth' }); } else return false;
   return true;

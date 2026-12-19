@@ -81,8 +81,8 @@ function grundkarte() {
 }
 
 // ---------- Inhalte ----------
-export const grenzen = rid => imRevier('flaechen', rid).filter(f => f.art === 'grenze' && !f.loch);
-export const sperren = rid => imRevier('flaechen', rid).filter(f => f.art === 'sperre' || f.loch);
+export const grenzen = rid => imRevier('flaechen', rid).filter(f => f.art === 'grenze');
+export const sperren = rid => imRevier('flaechen', rid).filter(f => f.art === 'sperre');
 
 // ---------- Wind auf der Karte ----------
 let windPlan = null;
@@ -94,8 +94,9 @@ function windZeichnen() {
   gruppe.wind.clearLayers(); const s = windPlan; if (!s) return;
   const zu = s.grad + 180, weit = 150 + Math.min(s.kmh, 20) * 10, breit = s.guete ? 40 : 18;
   // Witterungsfahne: dorthin trägt der Wind deinen Geruch
+  const a = ansicht();
   for (const e of imRevier('einrichtungen')) {
-    if (!EINRICHTUNGEN[e.art]?.sitz || e.zustand === 'gesperrt') continue;
+    if (!EINRICHTUNGEN[e.art]?.sitz || e.zustand === 'gesperrt' || !sichtbar(e, a)) continue;
     const p = [e.lat, e.lng], bogen = Array.from({ length: 9 }, (_, i) => versetzt(p, zu - breit + i * breit / 4, weit)), f = FAHNE[eignung(e, s.wind)?.stufe] || '#fff';
     L.polygon([p, ...bogen], { color: f, weight: 1.5, opacity: 0.8, fillColor: f, fillOpacity: 0.28, interactive: false }).addTo(gruppe.wind);
   }
@@ -195,7 +196,8 @@ function ortungUmschalten() {
 }
 function ortungAus() {
   if (ortung != null) navigator.geolocation.clearWatch(ortung);
-  ortung = null; folgen = false; standort = null; ortMarke?.remove(); ortKreis?.remove(); ortMarke = ortKreis = null; $('#grenzstatus').hidden = true; ortungsKnopf();
+  ortung = null; folgen = false; standort = null; ortMarke?.remove(); ortKreis?.remove(); ortMarke = ortKreis = null; $('#grenzstatus').hidden = true;
+  $('#k-ohne').hidden = !aktivesRevier() || grenzen().length > 0; ortungsKnopf();
 }
 /** Lage zum Revier: {stufe, text} – berücksichtigt die Messungenauigkeit */
 export function lage(pos, genau = 0) {

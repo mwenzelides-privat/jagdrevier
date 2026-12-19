@@ -37,17 +37,21 @@ export function stueckFormular(id) {
   const a = id ? hole('stuecke', id) : { wildart: 'Rehwild', erlegtAm: lokal(), anzahl: 1, status: 'haengt' }, essbar = WILDARTEN.filter(w => w.essbar);
   const b = blatt({ titel: id ? `Stück ${a.nr} ändern` : 'Stück aufnehmen', klasse: 'formular', inhalt: `<form>${feld('Wildart', wahl('wildart', essbar.map(w => w.n), a.wildart))}<div class="feld"><span>Altersklasse</span><div data-k></div></div>
     <div class="zwei">${feld('Gewicht aufgebrochen (kg)', zahlfeld('gewicht', a.gewicht))}${feld('Anzahl', zahlfeld('anzahl', a.anzahl || 1))}${feld('Wildmarke', text('wildmarke', a.wildmarke))}${feld('Cäsium (Bq/kg)', zahlfeld('caesium', a.caesium))}</div>${feld('Erlegt am', `<input type="datetime-local" name="erlegtAm" value="${h(a.erlegtAm)}">`)}${feld('Herkunft / Notiz', text('notiz', a.notiz))}</form>`, fuss: '<button type="button" class="knopf haupt breit" data-ok>Speichern</button>' });
-  const f = $('form', b.el); let erst = true; f.onsubmit = e => e.preventDefault();
+  const f = $('form', b.el); let erst = true, laeuft = false; f.onsubmit = e => e.preventDefault();
   const kl = () => { const k = wildart(f.elements.wildart.value)?.klassen; $('[data-k]', f).innerHTML = chips('klasse', [...(k || []).map(x => x[0]), ['', 'unbekannt']], erst ? a.klasse || '' : ''); erst = false; };
   f.elements.wildart.onchange = kl; kl();
   $('[data-ok]', b.el).onclick = async () => {
-    const d = Object.fromEntries(new FormData(f)), g = lies(d.gewicht), bq = lies(d.caesium);
+    if (laeuft) return; const d = Object.fromEntries(new FormData(f)), g = lies(d.gewicht), bq = lies(d.caesium);
     if ((d.gewicht.trim() && !(g > 0)) || (d.caesium.trim() && !(bq >= 0))) return melde('Bitte Gewicht und Cäsium als Zahl eingeben.', 'fehler'); if (!d.erlegtAm) return melde('Bitte das Datum angeben.', 'fehler');
     const tr = wildart(d.wildart)?.trichinen;
     const s = { ...a, wildart: d.wildart, klasse: d.klasse || '', gewicht: g, caesium: bq, anzahl: Math.max(1, Math.round(lies(d.anzahl) || 1)), wildmarke: d.wildmarke.trim(), erlegtAm: d.erlegtAm, notiz: d.notiz.trim(), revierId: a.revierId || '', nr: a.nr || naechsteNummer('stuecke', d.erlegtAm), trichinen: id && a.wildart === d.wildart ? a.trichinen : tr ? 'offen' : 'unnoetig' };
     const paare = [['stuecke', s]], e = hole('ereignisse', a.ereignisId);
     if (e) paare.push(['ereignisse', { ...e, wildart: s.wildart, klasse: s.klasse, gewicht: g, anzahl: s.anzahl, wildmarke: s.wildmarke, zeit: s.erlegtAm }]);
-    await speichereAlle(paare); await b.schliessen(); melde('Stück gespeichert.');
+    // Packungen folgen der Wildart; die Haltbarkeit nur, wenn sie noch der Vorschlag der alten Art ist
+    if (id && a.wildart !== s.wildart) for (const p of packungenVon(id)) paare.push(['packungen', { ...p, wildart: s.wildart, mhd: p.eingefroren && p.mhd === mhd(a.wildart, p.teil, p.eingefroren) ? mhd(s.wildart, p.teil, p.eingefroren) : p.mhd }]);
+    laeuft = true;
+    try { await speichereAlle(paare); } catch (x) { laeuft = false; return melde('Speichern fehlgeschlagen: ' + x.message, 'fehler'); }
+    await b.schliessen(); melde('Stück gespeichert.');
   };
 }
 export async function befund(id) {
@@ -100,10 +104,12 @@ export async function zerlegen(id) {
   el.addEventListener('change', e => { if (e.target.name === 'teil') { teil = e.target.value; const t = TEILE.find(x => x.n === teil); knochen = !!t.immerMit; const r = $(`[name=kn][value=${knochen ? 'm' : 'o'}]`, el); r.checked = true; zeig(); g.focus(); } if (e.target.name === 'kn') { knochen = e.target.value === 'm'; g.focus(); } });
   $('[data-dazu]', el).onclick = dazu; g.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); dazu(); } });
   el.addEventListener('click', e => { const r = e.target.closest('[data-raus]'); if (r) { neu.splice(Number(r.dataset.raus), 1); zeig(); } }); zeig();
+  let laeuft = false;
   $('[data-ok]', el).onclick = async () => {
-    if (g.value.trim()) return melde('Im Gewichtsfeld steht noch etwas. Erst „Packung“ tippen oder leeren.', 'fehler');
-    const am = $('[name=am]', el).value || heute(), lagerId = $('[name=lager]', el).value; let n = naechstePackung(s); const jetzt = hole('stuecke', id);
-    await speichereAlle([...neu.map(p => ['packungen', { ...p, nr: `${s.nr}-${n++}`, stueckId: id, wildart: s.wildart, eingefroren: am, mhd: mhd(s.wildart, p.teil, am), lagerId, status: 'bestand' }]), ['stuecke', { ...jetzt, status: 'zerlegt', zerlegtAm: jetzt.zerlegtAm || am }], ['einst', { id: 'lagerZuletzt', wert: lagerId }]]);
+    if (laeuft) return; if (g.value.trim()) return melde('Im Gewichtsfeld steht noch etwas. Erst „Packung“ tippen oder leeren.', 'fehler');
+    laeuft = true; const am = $('[name=am]', el).value || heute(), lagerId = $('[name=lager]', el).value; let n = naechstePackung(s); const jetzt = hole('stuecke', id);
+    try { await speichereAlle([...neu.map(p => ['packungen', { ...p, nr: `${s.nr}-${n++}`, stueckId: id, wildart: s.wildart, eingefroren: am, mhd: mhd(s.wildart, p.teil, am), lagerId, status: 'bestand' }]), ['stuecke', { ...jetzt, status: 'zerlegt', zerlegtAm: jetzt.zerlegtAm || am }], ['einst', { id: 'lagerZuletzt', wert: lagerId }]]); }
+    catch (x) { laeuft = false; return melde('Speichern fehlgeschlagen: ' + x.message, 'fehler'); }
     await b.schliessen(); melde(`${neu.length} Packungen eingelagert.`);
   };
 }
@@ -121,11 +127,13 @@ export function truhe(filter) {
   if (!l.length) return leer('truhe', 'Die Kühltruhe ist leer', 'Sobald du ein Stück zerlegst, stehen die Packungen hier mit Gewicht, Lagerort und Haltbarkeit.');
   const w = p => (preisFuer(std(), p.wildart, p.teil, p.knochen) || 0) * p.gewicht, ohne = new Set(l.filter(p => preisFuer(std(), p.wildart, p.teil, p.knochen) == null).map(p => `${p.wildart}: ${packName(p)}`));
   const bald = l.filter(p => tageMhd(p) >= 0 && tageMhd(p) <= 60).length, ab = l.filter(p => tageMhd(p) < 0).length, orte = lagerListe(), arten = [...new Set(l.map(p => p.wildart))].sort();
-  const z = l.filter(p => (!filter.wild || p.wildart === filter.wild) && (!filter.lager || p.lagerId === filter.lager)).sort((a, b) => TEILE.findIndex(t => t.n === a.teil) - TEILE.findIndex(t => t.n === b.teil) || a.mhd.localeCompare(b.mhd));
+  // Filter ohne sichtbaren Chip nicht anwenden, sonst bleibt die Liste ohne Ausweg leer
+  const fw = arten.length > 1 && arten.includes(filter.wild) ? filter.wild : '', fl = orte.length > 1 && orte.some(o => o.id === filter.lager) ? filter.lager : '';
+  const z = l.filter(p => (!fw || p.wildart === fw) && (!fl || p.lagerId === fl)).sort((a, b) => TEILE.findIndex(t => t.n === a.teil) - TEILE.findIndex(t => t.n === b.teil) || a.mhd.localeCompare(b.mhd));
   return `<div class="kacheln"><div><b>${zahl(summe(l, p => p.gewicht), 1)} kg</b><span>${l.length} Packung${l.length > 1 ? 'en' : ''}</span></div><div><b>${euro(summe(l, w))}</b><span>Wert nach „${h(standardListe().name)}“</span></div></div>
     <button type="button" class="knopf breit" data-x="angebot">${sym('teilen', 20)} Angebot als Nachricht schreiben</button>
     ${ab ? hinweis(`${ab} Packung${ab > 1 ? 'en sind' : ' ist'} über dem Haltbarkeitsdatum`, 'schlecht') : ''}${bald ? hinweis(`${bald} Packung${bald > 1 ? 'en laufen' : ' läuft'} in den nächsten 60 Tagen ab. Zuerst verbrauchen oder verkaufen.`) : ''}${ohne.size ? hinweis(`Ohne Preis und darum nicht im Wert: ${[...ohne].slice(0, 4).map(h).join(', ')}${ohne.size > 4 ? ' und weitere' : ''}. <button type="button" class="link" data-x="preise">Preise festlegen</button>`) : ''}
-    ${arten.length > 1 ? chips('fwild', [['', 'Alle'], ...arten], filter.wild || '') : ''}${orte.length > 1 ? chips('flager', [['', 'Alle Orte'], ...orte.map(o => [o.id, o.name])], filter.lager || '') : ''}
+    ${arten.length > 1 ? chips('fwild', [['', 'Alle'], ...arten], fw) : ''}${orte.length > 1 ? chips('flager', [['', 'Alle Orte'], ...orte.map(o => [o.id, o.name])], fl) : ''}
     ${[...gruppiere(z, p => p.wildart)].map(([a, x]) => `<h3>${h(a)} <small>${kg(summe(x, p => p.gewicht))}</small></h3><div class="liste">${x.map(p => packZeile(p, true)).join('')}</div>`).join('')}<div class="abstand"></div><div id="auswahl"></div>`;
 }
 export function auswahlLeiste() {
@@ -207,6 +215,7 @@ export function verkaufListe(filter) {
   const l = alle('verkaeufe').sort((a, b) => b.datum.localeCompare(a.datum) || b.nr.localeCompare(a.nr)), offen = l.filter(v => !v.bezahlt);
   const knopf = `<button type="button" class="knopf haupt breit" data-x="verkauf">${sym('plus', 20)} Verkauf eintragen</button>`;
   if (!l.length) return leer('euro', 'Noch keine Verkäufe', 'Wähle Packungen aus der Kühltruhe. Preise schlägt die App nach deiner Preisliste vor.', knopf);
+  if (!offen.length) filter.offen = false;
   const z = filter.offen ? offen : l;
   return `${knopf}${offen.length ? hinweis(`${offen.length} offen, zusammen ${euro(summe(offen, v => v.summe))} <button type="button" class="link" data-x="offen">${filter.offen ? 'Alle zeigen' : 'Nur offene zeigen'}</button>`) : ''}
     <div class="liste">${z.map(v => zeile({ id: v.id, art: 'verkauf', titel: hole('kunden', v.kundeId)?.name || 'Ohne Namen', unter: `${datum(v.datum)} · ${v.positionen.length} Position${v.positionen.length > 1 ? 'en' : ''} · ${h(v.nr)}`, marke: v.bezahlt ? '' : pille('offen', 'mittel'), rechts: euro(v.summe) })).join('')}</div>`;
@@ -215,7 +224,7 @@ export function verkaufListe(filter) {
 export function verkaufFormular({ packungen = [], stueck, id } = {}) {
   const alt = id && hole('verkaeufe', id), pos = []; let kundeId = alt?.kundeId || '', gruppe = alt?.gruppe || std(), fest = null, laeuft = false;
   const erste = packungen.map(i => hole('packungen', i)).filter(Boolean); if (!alt && erste.length && erste.every(p => p.kundeId && p.kundeId === erste[0].kundeId)) kundeId = erste[0].kundeId;
-  if (kundeId) gruppe = hole('kunden', kundeId)?.preisgruppe || std();
+  if (kundeId && !alt?.gruppe) gruppe = hole('kunden', kundeId)?.preisgruppe || std();
   const dazu = p => { if (!pos.some(x => x.packungId === p.id)) pos.push({ packungId: p.id, stueckId: p.stueckId, wildart: p.wildart, teil: p.teil, knochen: p.knochen, bez: `${packName(p)} (${p.wildart})`, gewicht: p.gewicht, preisKg: preisMitErsatz(gruppe, p.wildart, p.teil, p.knochen) }); };
   if (alt) pos.push(...alt.positionen.map(p => ({ ...p, hand: true }))); else { erste.forEach(dazu); if (stueck) { const s = hole('stuecke', stueck), sp = sperre(s); if (sp) return melde(sp + '.', 'fehler'); pos.push({ stueckId: s.id, ganz: true, wildart: s.wildart, teil: GANZ, bez: `${stueckName(s)} (${s.wildart}), ganz in der Decke`, gewicht: s.gewicht || 0, preisKg: preisMitErsatz(gruppe, s.wildart, GANZ) }); } }
   const b = blatt({ titel: alt ? `Verkauf ${alt.nr} ändern` : 'Verkauf', klasse: 'formular', inhalt: `<form><div class="zwei">${feld('Kunde', '<select name="kunde"></select>')}${feld('Datum', `<input type="date" name="datum" value="${h(alt?.datum || heute())}">`)}</div><div class="feld"><span>Preisliste</span>${chips('gruppe', gruppen(), gruppe)}</div><h3>Positionen</h3><div data-pos></div><button type="button" class="knopf breit" data-dazu>${sym('plus', 20)} Aus der Kühltruhe</button>
@@ -239,10 +248,19 @@ export function verkaufFormular({ packungen = [], stueck, id } = {}) {
     if (laeuft) return; const d = Object.fromEntries(new FormData(f)), s = lies(d.summe); if (!pos.length) return melde('Bitte mindestens eine Position auswählen.', 'fehler'); if (!d.datum) return melde('Bitte das Datum angeben.', 'fehler');
     if (pos.some(p => !(p.gewicht > 0))) return melde('Bitte das Gewicht des Stücks eintragen.', 'fehler'); if (s == null || s < 0) return melde('Bitte einen gültigen Endbetrag eintragen.', 'fehler'); if (pos.some(p => p.preisKg == null) && fest == null) return melde('Bei einer Position fehlt der Preis.', 'fehler');
     const warn = pos.map(p => hole('stuecke', p.stueckId)).find(x => x?.caesium > 600); if (warn) return melde(`Stück ${warn.nr} liegt über dem Cäsium-Grenzwert und darf nicht abgegeben werden.`, 'fehler');
-    laeuft = true; const vid = id || uid(), r = regulaer(), ges = rund(s); let rest = ges;
+    // Sperre nur für neu hinzugekommene Positionen prüfen, damit alte Verkäufe änderbar bleiben
+    const schon = new Set((alt?.positionen || []).map(a => a.packungId || a.stueckId)), gesperrt = pos.filter(p => !schon.has(p.packungId || p.stueckId)).map(p => hole('stuecke', p.stueckId)).find(x => x && sperre(x));
+    if (gesperrt) return melde(`Stück ${gesperrt.nr}: ${sperre(gesperrt)}.`, 'fehler');
+    laeuft = true; const vid = id || uid(), r = regulaer(), ges = rund(s), ohne = pos.filter(p => p.preisKg == null), restOhne = rund(ges - r); let rest = ges, positionen;
     // Endbetrag anteilig auf die Positionen legen, damit die Auswertung je Stück und Teil auf den Cent stimmt
-    const basis = r > 0 ? betrag : p => p.gewicht, bs = summe(pos, basis);
-    const positionen = pos.map((p, i) => { const x = i === pos.length - 1 ? rund(rest) : rund(ges * basis(p) / bs); rest -= x; const { hand, ...q } = p; return { ...q, preisKg: p.preisKg ?? rund(x / p.gewicht), betrag: x }; });
+    if (ohne.length && r > 0 && restOhne >= 0) {
+      // Positionen mit Preis zum regulären Betrag, der Rest nach Gewicht auf die ohne Preis
+      const gw = summe(ohne, p => p.gewicht); let n = 0; rest = restOhne;
+      positionen = pos.map(p => { const { hand, ...q } = p; if (p.preisKg != null) return { ...q, betrag: betrag(p) }; const x = ++n === ohne.length ? rund(rest) : rund(restOhne * p.gewicht / gw); rest -= x; return { ...q, preisKg: rund(x / p.gewicht), betrag: x }; });
+    } else {
+      const basis = r > 0 ? betrag : p => p.gewicht, bs = summe(pos, basis);
+      positionen = pos.map((p, i) => { const x = i === pos.length - 1 ? rund(rest) : rund(ges * basis(p) / bs); rest -= x; const { hand, ...q } = p; return { ...q, preisKg: p.preisKg ?? rund(x / p.gewicht), betrag: x }; });
+    }
     const v = { ...alt, id: vid, nr: alt?.nr || naechsteNummer('verkaeufe', d.datum, 'V'), datum: d.datum, kundeId, positionen, summe: ges, gruppe, bezahlt: !!d.bezahlt, zahlart: d.bezahlt || '', bezahltAm: d.bezahlt ? alt?.bezahltAm || d.datum : '', notiz: d.notiz.trim() };
     const paare = [['verkaeufe', v]]; for (const a of alt?.positionen || []) if (!pos.some(p => (p.packungId || p.stueckId) === (a.packungId || a.stueckId))) paare.push(freigeben(a));
     for (const p of pos) paare.push(p.packungId ? ['packungen', { ...hole('packungen', p.packungId), status: 'verkauft', kundeId, verkaufId: vid, abgangAm: d.datum }] : ['stuecke', { ...hole('stuecke', p.stueckId), status: 'abgegeben', gewicht: p.gewicht, verkaufId: vid }]);

@@ -1,10 +1,10 @@
 // Grenzen und Flächen: zeichnen, ändern, aus Kartendateien übernehmen, ausgeben.
 import { $, h, sym, melde, blatt, frage, feld, text, wahl, zahl, zahlfeld, lies, dateiAusgeben } from './hilfen.js';
-import { hole, imRevier, aktivesRevier, speichere, speichereAlle, loesche } from './daten.js';
-import { FLAECHEN, EINRICHTUNGEN } from './stamm.js';
+import { hole, imRevier, aktivesRevier, speichere, speichereAlle, loesche, einst, setzeEinst } from './daten.js';
+import { FLAECHEN, EINRICHTUNGEN, EINRICHTUNG_GRUPPEN, gruppeVon } from './stamm.js';
 import { flaeche, laenge, kartendateiLesen, schwerpunkt } from './geo.js';
 import { lebendig, zeile, werte, hinweis, leer } from './bausteine.js';
-import { zeichnen, zeigeRevier } from './karte.js';
+import { zeichnen, zeigeRevier, ansicht } from './karte.js';
 import { geheZu } from './app.js';
 
 const masse = f => {
@@ -71,11 +71,14 @@ function zuordnen(l, name) {
     l.forEach((g, i) => {
       const [t, art] = (d['a' + i] || '').split(':'), nm = d['n' + i].trim(); if (!t) return;
       if (t === 'e') paare.push(['einrichtungen', { revierId: r.id, art, name: nm, lat: g.punkte[0][0], lng: g.punkte[0][1], wind: [], zustand: 'gut', geprueft: '', notiz: '', fotos: [] }]);
-      else { paare.push(['flaechen', { revierId: r.id, art, name: nm, punkte: g.punkte, notiz: '', loch: !!g.loch }]); if (art === 'grenze') grenze ??= g.punkte; }
+      else { paare.push(['flaechen', { revierId: r.id, art, name: nm, punkte: g.punkte, notiz: '' }]); if (art === 'grenze') grenze ??= g.punkte; }
     });
     if (!paare.length) return melde('Es ist nichts zum Übernehmen ausgewählt.');
     await speichereAlle(paare); if (grenze) await mitteSetzen(r, grenze);
-    await b.schliessen(); geheZu('karte'); zeigeRevier(); melde(`${paare.length} Elemente übernommen.`);
+    // ausgeblendete Gruppen der neuen Einrichtungen einblenden, sonst sieht man sie nicht
+    const a = ansicht(), neu = [...new Set(paare.filter(p => p[0] === 'einrichtungen').map(p => gruppeVon(p[1].art)))].filter(g => !a.zeigen.includes(g));
+    if (neu.length) await setzeEinst('ansicht', { ...einst('ansicht', {}), zeigen: [...a.zeigen, ...neu], einrichtungen: true });
+    await b.schliessen(); geheZu('karte'); zeigeRevier(); melde(`${paare.length} Elemente übernommen.${neu.length ? ` Auf der Karte werden jetzt auch ${neu.map(g => EINRICHTUNG_GRUPPEN[g].n).join(' und ')} gezeigt.` : ''}`);
   };
 }
 const raten = n => { n = (n || '').toLowerCase(); for (const [m, a] of [['kanzel', 'kanzel'], ['klettersitz', 'kletter'], ['hochsitz', 'hochsitz'], ['hütte', 'huette'], ['leiter', 'leiter'], ['bock', 'bock'], ['schirm', 'schirm'], ['kirr', 'kirrung'], ['salz', 'salz'], ['fütter', 'fuetterung'], ['luder', 'luder'], ['kamera', 'kamera'], ['acker', 'acker'], ['suhle', 'suhle'], ['wechsel', 'wechsel'], ['falle', 'falle'], ['kammer', 'kammer'], ['park', 'park'], ['rettung', 'rettung']]) if (n.includes(m)) return a; return 'sonst'; };

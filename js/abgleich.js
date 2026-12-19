@@ -116,6 +116,8 @@ async function laden() {
   if (!z.geraet) { z.geraet = uid(); await merken(); }
 }
 async function merken() { await geraetSetzen('abgleich', z); await geraetSetzen('basis', basis); }
+/** Ändert Merkwerte. Liest vorher neu, ein anderes Fenster kann inzwischen abgeglichen haben. Nicht während des eigenen Laufs, da ist z aktuell. */
+async function aendern(f) { if (!lauf) await laden(); f(z); await merken(); melden(); }
 
 // ---------- Selbsttätig ----------
 let warte = 0, versucht = 0;
@@ -145,18 +147,17 @@ async function tippen() {
   if (lauf) return melde('Der Abgleich läuft gerade.');
   if (!navigator.onLine) return melde(offen() ? 'Kein Empfang. Deine Einträge sind hier gespeichert und werden später übertragen.' : 'Kein Empfang.');
   try {
-    if (!drive.verbunden()) await drive.anmelden(z.konto);
+    if (!drive.verbunden() && !(await verbinden())) return;
     const r = await abgleichen(); if (r) melde(r.neu ? `Abgeglichen: ${eintraege(r.neu)} übernommen.` : 'Alles auf dem gleichen Stand.');
   } catch (e) { melde(e.message, 'fehler'); }
 }
 async function verbinden() {
   await drive.anmelden(z.konto);
-  const k = await drive.konto();
-  if (z.konto && z.konto !== k) {
+  const k = await drive.konto(), anders = !!z.konto && z.konto !== k;
+  if (anders) {
     if (!(await frage('Anderes Google-Konto', `Bisher lief der Abgleich über ${z.konto}. Mit ${k} weitermachen? Deine Einträge bleiben auf diesem Gerät und werden auch dort abgelegt.`, 'Weitermachen'))) { drive.vergessen(); return false; }
-    Object.assign(z, { gesehen: {}, fotos: {}, summe: '' }); basis = {};
   } else if (!z.konto && !/@(gmail|googlemail)\.com$/i.test(k) && !(await frage('Privates Konto?', `${k} sieht nicht nach einem privaten Google-Konto aus. Revierdaten, Kunden und Preise würden dort gespeichert.`, 'Trotzdem verwenden'))) { drive.vergessen(); return false; }
-  z.konto = k; z.an = true; await merken(); melden(); return true;
+  await aendern(z => { if (anders) { Object.assign(z, { gesehen: {}, fotos: {}, summe: '' }); basis = {}; } z.konto = k; z.an = true; }); return true;
 }
 
 // ---------- Blatt ----------
@@ -185,7 +186,7 @@ export function abgleichBlatt() {
   const leerVorher = !reviere().length;
   const b = lebendig({ titel: 'Abgleich mit Google Drive', klasse: 'halb', beiZu: () => hoerer.delete(b.neu) }, blattInhalt);
   hoerer.add(b.neu); if (drive.eingerichtet()) drive.vorbereiten().catch(() => {});
-  b.el.addEventListener('change', async e => { if (e.target.name === 'wlan') { z.nurWlan = e.target.checked; await merken(); if (!z.nurWlan) leise(); } });
+  b.el.addEventListener('change', async e => { if (e.target.name === 'wlan') { const an = e.target.checked; await aendern(z => { z.nurWlan = an; }); if (!an) leise(); } });
   b.el.addEventListener('click', async e => {
     const x = e.target.closest('[data-x]')?.dataset.x, i = e.target.closest('[data-nimm]')?.dataset.nimm;
     if (x === 'los') tippen();
@@ -193,15 +194,18 @@ export function abgleichBlatt() {
       if (!(await verbinden())) return;
       await abgleichen(); if (leerVorher && reviere().length) { await b.schliessen(); geheZu('karte'); melde(`${aktivesRevier().name} ist da.`); }
     } catch (f) { melde(f.message, 'fehler'); }
-    if (x === 'gut') { z.doppelt = []; await merken(); b.neu(); }
+    if (x === 'gut') await aendern(z => { z.doppelt = []; });
     if (i != null) {
       const d = z.doppelt[i]; if (!(await frage('Andere Fassung nehmen?', `${benennen(d.t, d.fassung)}: Die jetzige Fassung wird ersetzt und dafür hier aufgehoben.`, 'Nehmen'))) return;
-      z.doppelt.splice(i, 1, { ...d, fassung: D[d.t].get(d.id) }); await merken(); await speichere(d.t, d.fassung);
+      // Nach dem Neuladen über Art, id und Stand suchen, die Stelle in der Liste kann sich verschoben haben
+      let da = false;
+      await aendern(z => { const j = (z.doppelt || []).findIndex(e => e.t === d.t && e.id === d.id && e.fassung?.geaendert === d.fassung.geaendert); if (j >= 0) { z.doppelt.splice(j, 1, { ...d, fassung: D[d.t].get(d.id) }); da = true; } });
+      if (da) await speichere(d.t, d.fassung); else melde('Diese Fassung ist inzwischen nicht mehr aufgehoben.', 'fehler');
     }
-    if (x === 'aus' && await frage('Abgleich ausschalten?', 'Deine Einträge bleiben hier und in Google Drive. Dieses Gerät überträgt dann nichts mehr.', 'Ausschalten')) { drive.vergessen(); z.an = false; fehler = ''; await merken(); melden(); }
+    if (x === 'aus' && await frage('Abgleich ausschalten?', 'Deine Einträge bleiben hier und in Google Drive. Dieses Gerät überträgt dann nichts mehr.', 'Ausschalten')) { drive.vergessen(); fehler = ''; await aendern(z => { z.an = false; }); }
     if (x === 'name') {
       const y = blatt({ titel: 'Gerät umbenennen', klasse: 'halb', inhalt: feld('Name', text('n', z.name, 'maxlength="30"')), fuss: '<button type="button" class="knopf haupt breit" data-j>Speichern</button>' });
-      $('[data-j]', y.el).onclick = async () => { const n = $('[name=n]', y.el).value.trim(); if (n) { z.name = n; z.summe = ''; await merken(); } await y.schliessen(); b.neu(); baldigst(1e3); };
+      $('[data-j]', y.el).onclick = async () => { const n = $('[name=n]', y.el).value.trim(); if (n) await aendern(z => { z.name = n; z.summe = ''; }); await y.schliessen(); b.neu(); baldigst(1e3); };
     }
   });
 }

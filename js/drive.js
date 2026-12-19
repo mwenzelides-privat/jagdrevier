@@ -21,13 +21,14 @@ export function vorbereiten() {
     s.onload = () => ok(); s.onerror = () => { bereit = null; s.remove(); f(new KeinNetz()); }; document.head.append(s);
   });
 }
-/** Muss direkt aus einem Fingertipp kommen, sonst blockt der Browser das Google-Fenster. */
+/** Muss direkt aus einem Fingertipp kommen, sonst blockt der Browser das Google-Fenster.
+ *  Die Adresse geht bewusst nicht als login_hint mit, sie stünde sonst in der Anmelde-URL. Das Konto prüft verbinden() in abgleich.js. */
 export async function anmelden(konto) {
   await vorbereiten();
   return new Promise((ok, f) => {
     const o = window.google.accounts.oauth2;
     o.initTokenClient({
-      client_id: GOOGLE_CLIENT_ID, scope: BEREICH, login_hint: konto || undefined, include_granted_scopes: false,
+      client_id: GOOGLE_CLIENT_ID, scope: BEREICH, include_granted_scopes: false,
       callback: a => {
         if (a.error) return f(new Error(a.error === 'access_denied' ? 'Die Anmeldung wurde abgebrochen.' : `Anmeldung nicht möglich: ${a.error}`));
         if (!o.hasGrantedAllScopes(a, BEREICH)) return f(new Error('Ohne den Haken für Google Drive kann nichts abgeglichen werden.'));

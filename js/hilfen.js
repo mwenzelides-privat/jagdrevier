@@ -12,7 +12,7 @@ export const datum = s => s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4
 export const uhr = s => typeof s === 'string' ? s.slice(11, 16) : `${z2(s.getHours())}:${z2(s.getMinutes())}`;
 export const zeitpunkt = s => s ? `${datum(s)}, ${uhr(s)} Uhr` : '–';
 export const plusMonate = (s, n) => { const d = new Date(s.slice(0, 10) + 'T12:00'); const t = d.getDate(); d.setMonth(d.getMonth() + n); if (d.getDate() < t) d.setDate(0); return lokal(d).slice(0, 10); };
-export const tageSeit = s => Math.floor((new Date(heute() + 'T12:00') - new Date(s.slice(0, 10) + 'T12:00')) / 864e5);
+export const tageSeit = s => Math.round((new Date(heute() + 'T12:00') - new Date(s.slice(0, 10) + 'T12:00')) / 864e5);
 /** Jagdjahr 1.4.–31.3.: liefert das Startjahr */
 export const jagdjahr = s => Number(s.slice(0, 4)) - (s.slice(5, 7) < '04' ? 1 : 0);
 export const jjName = j => `${j}/${z2((j + 1) % 100)}`;
@@ -70,6 +70,9 @@ export function melde(text, art = '') {
 }
 
 const stapel = [];
+function weg(b) { b.el.classList.remove('offen'); setTimeout(() => b.el.remove(), 180); b.beiZu?.(); kartenplatz(); b.fertig(); }
+/** Schließt b: oben per Zurück-Schritt, ein tieferes Blatt direkt (der übrige Verlaufseintrag bleibt als leerer Zurück-Schritt) */
+function zu(b) { b.geaendert = false; const i = stapel.indexOf(b); if (i < 0) return; if (i === stapel.length - 1) history.back(); else { stapel.splice(i, 1); weg(b); } }
 /** Schafft neben (PC) oder über (Handy) offenen Blättern Platz für die Karte, damit ihre Knöpfe sichtbar bleiben */
 function kartenplatz() {
   const l = stapel.filter(b => b.el.classList.contains('blatt') && !b.el.classList.contains('bild')), k = document.body.classList;
@@ -89,7 +92,7 @@ export function blatt({ titel, inhalt, fuss = '', klasse = '', beiZu }) {
   el.addEventListener('input', () => { b.geaendert = true; });
   $('[data-zu]', el).addEventListener('click', () => b.abbrechen());
   b.abbrechen = async () => { if (b.geaendert && klasse.includes('formular') && !(await frage('Eingaben verwerfen?', 'Was du hier eingetragen hast, ist noch nicht gespeichert.', 'Verwerfen'))) return; b.schliessen(); };
-  b.schliessen = () => { b.geaendert = false; if (stapel.includes(b)) history.back(); return fertig; };
+  b.schliessen = () => { zu(b); return fertig; };
   const gr = $('[data-gross]', el); if (gr) gr.onclick = () => { el.classList.toggle('gross'); kartenplatz(); };
   stapel.push(b); history.pushState({ blatt: stapel.length }, ''); kartenplatz();
   requestAnimationFrame(() => el.classList.add('offen'));
@@ -101,14 +104,14 @@ addEventListener('popstate', async () => {
     history.pushState({ blatt: stapel.length }, '');
     b.abbrechen(); return;
   }
-  stapel.pop(); b.el.classList.remove('offen'); setTimeout(() => b.el.remove(), 180); b.beiZu?.(); kartenplatz(); b.fertig();
+  stapel.pop(); weg(b);
 });
 /** Kartenmodus (Zeichnen, Ort wählen) als eigene Ebene: Die Zurück-Taste beendet ihn. */
 export function ebene(beiZu) {
   const b = { el: document.createElement('i'), beiZu, geaendert: false };
   b.el.className = 'formular';
   const fertig = new Promise(r => { b.fertig = r; });
-  b.schliessen = () => { b.geaendert = false; if (stapel.includes(b)) history.back(); return fertig; };
+  b.schliessen = () => { zu(b); return fertig; };
   b.abbrechen = async () => { if (b.geaendert && !(await frage('Zeichnung verwerfen?', 'Die gesetzten Punkte sind noch nicht gespeichert.', 'Verwerfen'))) return; b.schliessen(); };
   stapel.push(b); history.pushState({ blatt: stapel.length }, '');
   return b;

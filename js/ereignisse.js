@@ -1,6 +1,6 @@
 // Reviertagebuch: Sichtungen, Schüsse, Erlegungen und alles andere
 import { $, h, sym, melde, blatt, frage, feld, text, zahlfeld, wahl, chips, datum, uhr, zeitpunkt, lokal, lies, kg, gruppiere, uid } from './hilfen.js';
-import { hole, imRevier, aktivesRevier, speichereAlle, alle, einst, setzeEinst, naechsteNummer, packungenVon, fotosLoeschen } from './daten.js';
+import { hole, imRevier, aktivesRevier, speichereAlle, alle, einst, setzeEinst, naechsteNummer, packungenVon, mhd, fotosLoeschen } from './daten.js';
 import { EREIGNISSE, EINRICHTUNGEN, WILDARTEN, wildart, jagdzeitOffen } from './stamm.js';
 import { nachtzeit, mond } from './himmel.js';
 import { wetter, stunde } from './wetter.js';
@@ -101,7 +101,10 @@ export function ereignisFormular(id, vorgabe = {}) {
       if (s) e.wetter = { wind: s.wind, kmh: Math.round(s.kmh), temp: Math.round(s.temp), text: s.text };
     }
     const paare = [['ereignisse', e]];
-    if (st) paare.push(['stuecke', { ...st, wildart: e.wildart, klasse: e.klasse, gewicht: e.gewicht, wildmarke: e.wildmarke, erlegtAm: e.zeit, anzahl: e.anzahl, trichinen: st.wildart === e.wildart ? st.trichinen : wildart(w)?.trichinen ? 'offen' : 'unnoetig' }]);
+    // Gewicht nur übernehmen, wenn es hier geändert wurde: beim Ganzverkauf trägt das Stück sein eigenes Gewicht
+    if (st) paare.push(['stuecke', { ...st, wildart: e.wildart, klasse: e.klasse, gewicht: (e.gewicht ?? null) !== (a.gewicht ?? null) ? e.gewicht : st.gewicht, wildmarke: e.wildmarke, erlegtAm: e.zeit, anzahl: e.anzahl, trichinen: st.wildart === e.wildart ? st.trichinen : wildart(w)?.trichinen ? 'offen' : 'unnoetig' }]);
+    // neue Wildart auch an den Packungen des Stücks, die vorgeschlagene Haltbarkeit mit
+    if (st && st.wildart !== e.wildart) for (const p of packungenVon(st.id)) paare.push(['packungen', { ...p, wildart: e.wildart, mhd: p.eingefroren && p.mhd === mhd(st.wildart, p.teil, p.eingefroren) ? mhd(e.wildart, p.teil, p.eingefroren) : p.mhd }]);
     else if (d.kammer) paare.push(['stuecke', stueckAus(e)]);
     try { await speichereAlle(paare); } catch (x) { laeuft = false; return melde('Speichern fehlgeschlagen: ' + x.message, 'fehler'); }
     gespeichert = true;
@@ -126,12 +129,17 @@ export function ereignisZeigen(id) {
       ['Wetter', w && h(`Wind ${w.wind} ${w.kmh} km/h, ${w.temp} °C${w.text ? ', ' + w.text : ''}`)], ['Mond', e.mond != null && `${e.mond} % beleuchtet`], ['Notiz', h(e.notiz)],
     ])}${st ? `<button type="button" class="knopf breit" data-x="stueck" data-st="${h(st.id)}">${sym('haus', 20)} Stück ${h(st.nr)} in der Wildkammer</button>` : e.art === 'erlegung' && wildart(e.wildart)?.essbar ? '<button type="button" class="knopf breit" data-x="kammer">In die Wildkammer übernehmen</button>' : ''}`;
   });
+  let kammerLaeuft = false;
   b.el.addEventListener('click', async ev => {
     const k = ev.target.closest('[data-x]'), x = k?.dataset.x, e = hole('ereignisse', id); if (!x || !e) return;
     if (x === 'aendern') ereignisFormular(id);
     if (x === 'karte') { if (e.lat == null) return melde('Kein Ort hinterlegt.'); await b.schliessen(); geheZu('karte'); springe([e.lat, e.lng]); }
     if (x === 'stueck') stueckZeigen(k.dataset.st);
-    if (x === 'kammer') { await speichereAlle([['stuecke', stueckAus(e)]]); melde('Stück in der Wildkammer angelegt.'); }
+    if (x === 'kammer') {
+      if (kammerLaeuft || alle('stuecke').some(s => s.ereignisId === id)) return;
+      kammerLaeuft = true;
+      try { await speichereAlle([['stuecke', stueckAus(e)]]); melde('Stück in der Wildkammer angelegt.'); } finally { kammerLaeuft = false; }
+    }
     if (x === 'weg') {
       const st = alle('stuecke').find(s => s.ereignisId === id), bleibt = st && (packungenVon(st.id).length || st.status !== 'haengt');
       const t = !st ? 'Der Eintrag wird aus dem Tagebuch entfernt.' : bleibt ? 'Das Stück in der Wildkammer bleibt erhalten, weil es schon verarbeitet ist.' : `Auch das Stück ${st.nr} in der Wildkammer wird gelöscht.`;

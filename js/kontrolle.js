@@ -7,7 +7,7 @@ import { sitze, sitzName } from './bewertung.js';
 import { istAussen } from './karte.js';
 
 const MAENGEL = ['Sprosse defekt', 'Holme morsch', 'Standsicherheit', 'Verankerung lose', 'Boden morsch', 'Brüstung lose', 'Dach undicht', 'Nägel stehen vor', 'Freischneiden'];
-/** e.kontrollen = [{jj, tag, ok, mangel, instand, abriss}], höchstens eine je Jagdjahr */
+/** e.kontrollen = [{jj, tag, ok, mangel, instand, abriss, vorher, geprueftVorher}], höchstens eine je Jagdjahr */
 export const kontrolleVon = (e, jj = jagdjahr(heute())) => e.kontrollen?.find(k => k.jj === jj);
 const lage = k => !k ? ['offen', ''] : k.abriss ? ['Abriss', 'schlecht'] : k.ok ? ['✓ i. O.', 'gut'] : k.instand ? ['✓ repariert', 'gut'] : ['Mangel', 'schlecht'];
 const teile = () => { const l = sitze(); return { drin: l.filter(e => !istAussen(e)), aussen: l.filter(istAussen) }; };
@@ -46,7 +46,10 @@ export function kontrolleFormular(id, jj = jagdjahr(heute())) {
   f.addEventListener('click', x => { const m = x.target.closest('[data-m]')?.dataset.m, t = f.elements.mangel; if (!m) return; const l = t.value.split(/,\s*/).map(s => s.trim()).filter(Boolean); t.value = (l.includes(m) ? l.filter(s => s !== m) : [...l, m]).join(', '); b.geaendert = true; });
   const ablegen = async neu => {
     const a = hole('einrichtungen', id), l = [...(a.kontrollen || []).filter(x => x.jj !== jj), ...(neu ? [neu] : [])].sort((x, y) => x.jj - y.jj), o = { ...a, kontrollen: l, standort: f.elements.standort.value.trim() };
-    if (k && a.geprueft === k.tag) o.geprueft = l.map(x => x.tag).sort().at(-1) || ''; else if (neu && neu.tag > (a.geprueft || '')) o.geprueft = neu.tag;
+    // Das Prüfdatum vor der ersten Eintragung merken, damit Löschen es wiederherstellt. Stammt es von einer anderen Kontrolle, deren Vorwert nehmen
+    const g = k || (a.kontrollen || []).find(x => x.tag === a.geprueft);
+    if (neu) neu.geprueftVorher = g ? (g.geprueftVorher || '') : (a.geprueft || '');
+    if (k && a.geprueft === k.tag) o.geprueft = [...l.map(x => x.tag), k.geprueftVorher || ''].sort().at(-1) || ''; else if (neu && neu.tag > (a.geprueft || '')) o.geprueft = neu.tag;
     if (neu && diesJ) neu.vorher = k && 'vorher' in k ? k.vorher : a.zustand || '';
     if (!neu && diesJ && k && 'vorher' in k) o.zustand = k.vorher;
     // Nur die laufende Kontrolle ändert den Zustand des Sitzes
@@ -65,7 +68,8 @@ export function kontrolleFormular(id, jj = jagdjahr(heute())) {
 
 // ---------- Druck ----------
 function bogenBlatt(jj) {
-  const r = aktivesRevier(), { drin, aussen } = teile(), offen = drin.filter(e => !kontrolleVon(e, jj)).length;
+  const r = aktivesRevier(); if (!r) return melde('Bitte zuerst ein Revier anlegen.', 'fehler');
+  const { drin, aussen } = teile(), offen = drin.filter(e => !kontrolleVon(e, jj)).length;
   const b = blatt({ titel: 'Kontrollbogen drucken', klasse: 'formular', inhalt: `<form>${offen ? hinweis(`${offen} von ${drin.length} Sitzen sind noch nicht geprüft. Ihre Zeilen bleiben leer, du kannst sie von Hand ausfüllen.`) : ''}
     ${feld('Forstbetrieb', text('fb', r.forstbetrieb))}${feld('Revier', text('fr', r.forstrevier, 'placeholder="Forstrevier, nicht der Pirschbezirk"'))}${feld('Name der prüfenden Person', text('name', einst('kontrolleur', '') || einst('erleger', ''), 'autocomplete="name"'))}
     ${aussen.length ? `<label class="schalter"><span>Auch Sitze außerhalb der Grenze<small>${aussen.length} Sitze</small></span><input type="checkbox" name="alle"><i></i></label>` : ''}</form>
