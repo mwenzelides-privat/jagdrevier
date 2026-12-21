@@ -7,7 +7,16 @@ import { sitze, sitzName } from './bewertung.js';
 import { istAussen } from './karte.js';
 
 const MAENGEL = ['Sprosse defekt', 'Holme morsch', 'Standsicherheit', 'Verankerung lose', 'Boden morsch', 'Brüstung lose', 'Dach undicht', 'Nägel stehen vor', 'Freischneiden'];
-/** e.kontrollen = [{jj, tag, ok, mangel, instand, abriss, vorher, geprueftVorher}], höchstens eine je Jagdjahr */
+// UVV-Checkliste wie im Jagdbegleiter; Punkte ohne Eintrag gelten als nicht geprüft oder nicht vorhanden
+export const UVV = [['Rüttelprobe', 'Rüttelprobe, soweit möglich vom Erdboden und vom Sitzplatz aus', ['Leiterholme', 'Hauptholme', 'Streben', 'Geländer']],
+  ['Sichtprüfung', 'Optische und mechanische Prüfung, z. B. mit Messer oder Beil', ['Leiterholme', 'Sprossen', 'Streben', 'Fußleiste', 'Bodenbretter', 'Querriegel', 'Sitzbrett/Lehne', 'Haltestange', 'Fundament/Erdanker', 'Gewehrauflage', 'Knieleiste', 'Außenwände', 'Hauptholme', 'Sitzbrettauflage', 'Brustwehr', 'Dach']]];
+const PUNKTE = UVV.flatMap(([g, , l]) => l.map(n => [`${g}: ${n}`, n, g]));
+/** Kurzfassung der Checkliste, z. B. für den Kontrollbogen */
+export function uvvStand(k) {
+  const w = Object.values(k?.punkte || {}), ok = w.filter(x => x === 'ok').length, m = w.filter(x => x === 'mangel').length;
+  return ok + m ? `UVV-Checkliste: ${ok} von ${PUNKTE.length} Punkten i. O.${m ? `, ${m} mit Mangel` : ''}` : '';
+}
+/** e.kontrollen = [{jj, tag, ok, mangel, instand, abriss, vorher, geprueftVorher, punkte: {'Rüttelprobe: Streben': 'ok' | 'mangel'}}], höchstens eine je Jagdjahr */
 export const kontrolleVon = (e, jj = jagdjahr(heute())) => e.kontrollen?.find(k => k.jj === jj);
 const lage = k => !k ? ['offen', ''] : k.abriss ? ['Abriss', 'schlecht'] : k.ok ? ['✓ i. O.', 'gut'] : k.instand ? ['✓ repariert', 'gut'] : ['Mangel', 'schlecht'];
 const teile = () => { const l = sitze(); return { drin: l.filter(e => !istAussen(e)), aussen: l.filter(istAussen) }; };
@@ -23,7 +32,7 @@ export function kontrollBlatt() {
     return `${chips('jj', [[String(diesJ), jjName(diesJ)], [String(diesJ - 1), jjName(diesJ - 1)]], String(jj))}
       ${hinweis(`${n} von ${drin.length} Sitzen geprüft${m ? `, ${m} mit offenem Mangel` : ''}.`, m ? 'schlecht' : n === drin.length ? 'gut' : 'mittel')}
       <div class="liste">${drin.map(z).join('')}</div>${aussen.length ? `<details><summary>${aussen.length} Sitze außerhalb der Grenze</summary><div class="liste">${aussen.map(z).join('')}</div></details>` : ''}
-      <p class="still">Mindestens einmal im Jagdjahr prüfen, dazu vor jeder Benutzung: Rüttelprobe, Sprossen, Holme, Boden, Brüstung, Verankerung.</p>`;
+      <p class="still">Mindestens einmal im Jagdjahr prüfen, dazu vor jeder Benutzung: Rüttelprobe, Sprossen, Holme, Boden, Brüstung, Verankerung. Die UVV-Checkliste steht im Formular jedes Sitzes.</p>`;
   });
   b.el.addEventListener('change', e => { if (e.target.name === 'jj') { jj = Number(e.target.value); b.neu(); } });
   b.el.addEventListener('click', e => { const z = e.target.closest('.zeile'); if (z) kontrolleFormular(z.dataset.id, jj); else if (e.target.closest('[data-x=bogen]')) bogenBlatt(jj); });
@@ -34,6 +43,9 @@ export function kontrolleFormular(id, jj = jagdjahr(heute())) {
   const von = `${jj}-04-01`, bis = diesJ ? heute() : `${jj + 1}-03-31`, sch = (n, t, u, an) => `<label class="schalter"><span>${t}<small>${u}</small></span><input type="checkbox" name="${n}" ${an ? 'checked' : ''}><i></i></label>`;
   const b = blatt({ titel: `Kontrolle ${jjName(jj)}`, klasse: 'formular', inhalt: `<form><h3 class="kopf">${h(sitzName(e))}</h3>
     ${vor && !vor.ok && !vor.instand ? hinweis(`Im Vorjahr offen: ${h(vor.mangel || 'Mangel ohne Beschreibung')}`) : ''}
+    <details class="uvv"${k?.punkte && Object.keys(k.punkte).length ? ' open' : ''}><summary data-uvvkopf></summary>
+      ${UVV.map(([g, t, l]) => `<p class="still">${t}</p>${l.map(n => { const key = `${g}: ${n}`, w = k?.punkte?.[key]; return `<div class="pruef"><span>${h(n)}</span><div class="chips">${['ok', 'mangel'].map(v => `<label class="chip ${v}"><input type="radio" name="${h(key)}" value="${v}" ${w === v ? 'checked' : ''}><span>${v === 'ok' ? 'i. O.' : 'Mangel'}</span></label>`).join('')}</div></div>`; }).join('')}`).join('')}
+      <button type="button" class="knopf breit" data-alleok>Alle übrigen Punkte in Ordnung</button></details>
     <div class="feld"><span>Ergebnis</span>${chips('ok', [['1', 'In Ordnung'], ['0', 'Nicht in Ordnung']], k ? (k.ok ? '1' : '0') : '')}</div>
     <div data-mangel class="mangelteil"><div class="feld"><span>Häufige Mängel</span><div class="chips">${MAENGEL.map(m => `<button type="button" class="chip" data-m="${m}"><span>${m}</span></button>`).join('')}</div></div>
     ${feld('Mängel, Beschädigungen, benötigte Ersatzteile', `<textarea name="mangel" rows="3">${h(k?.mangel)}</textarea>`)}
@@ -41,7 +53,12 @@ export function kontrolleFormular(id, jj = jagdjahr(heute())) {
     ${feld('Geprüft am', `<input type="date" name="tag" value="${h(k?.tag || (diesJ ? heute() : ''))}" min="${von}" max="${bis}">`)}
     ${feld('Standort (Distrikt, Abteilung)', text('standort', e.standort, 'list="orte" placeholder="z. B. 12.3 Eichberg" autocomplete="off"') + `<datalist id="orte">${orte.map(o => `<option value="${h(o)}">`).join('')}</datalist>`)}</form>`,
     fuss: `${k ? '<button type="button" class="knopf rot" data-weg>Löschen</button>' : ''}<button type="button" class="knopf haupt" data-ok>Speichern</button>` });
-  const f = $('form', b.el), zeig = () => { $('[data-mangel]', f).hidden = f.elements.ok.value !== '0'; const s = f.elements.sperren; if (s) s.closest('.schalter').hidden = f.elements.instand.checked || f.elements.abriss.checked; };
+  const punkte = () => Object.fromEntries(PUNKTE.map(([key]) => [key, f.elements[key].value]).filter(([, v]) => v));
+  const f = $('form', b.el), zeig = () => { const w = Object.values(punkte()), m = w.filter(x => x === 'mangel').length; $('[data-uvvkopf]', f).textContent = `UVV-Checkliste · ${w.length} von ${PUNKTE.length} geprüft${m ? `, ${m} mit Mangel` : ''}`; $('[data-mangel]', f).hidden = f.elements.ok.value !== '0'; const s = f.elements.sperren; if (s) s.closest('.schalter').hidden = f.elements.instand.checked || f.elements.abriss.checked; };
+  // Ein Prüfpunkt mit Mangel macht das Ergebnis „nicht in Ordnung“ und steht in der Beschreibung
+  const merke = (n, an) => { const t = f.elements.mangel, l = t.value.split(/,\s*/).map(s => s.trim()).filter(Boolean); t.value = (an ? (l.includes(n) ? l : [...l, n]) : l.filter(s => s !== n)).join(', '); };
+  f.addEventListener('change', x => { const p = PUNKTE.find(([key]) => key === x.target.name); if (!p) return; const n = p[2] === 'Rüttelprobe' ? `Rüttelprobe ${p[1]}` : p[1]; merke(n, x.target.value === 'mangel'); if (x.target.value === 'mangel') f.elements.ok.value = '0'; });
+  $('[data-alleok]', f).onclick = () => { for (const [key] of PUNKTE) if (!f.elements[key].value) f.elements[key].value = 'ok'; if (!f.elements.ok.value && !Object.values(punkte()).includes('mangel')) f.elements.ok.value = '1'; b.geaendert = true; zeig(); };
   f.onsubmit = x => x.preventDefault(); f.addEventListener('change', zeig); zeig();
   f.addEventListener('click', x => { const m = x.target.closest('[data-m]')?.dataset.m, t = f.elements.mangel; if (!m) return; const l = t.value.split(/,\s*/).map(s => s.trim()).filter(Boolean); t.value = (l.includes(m) ? l.filter(s => s !== m) : [...l, m]).join(', '); b.geaendert = true; });
   const ablegen = async neu => {
@@ -61,7 +78,8 @@ export function kontrolleFormular(id, jj = jagdjahr(heute())) {
     if (!ok) return melde('Bitte das Ergebnis wählen.', 'fehler'); if (!tag) return melde('Bitte den Tag der Prüfung angeben.', 'fehler');
     if (tag < von || tag > bis) return melde(`Der Tag muss zwischen ${datum(von)} und ${datum(bis)} liegen.`, 'fehler');
     if (ok === '0' && !mangel) return melde('Bitte den Mangel beschreiben.', 'fehler');
-    return ablegen(ok === '1' ? { jj, tag, ok: true, mangel: '', instand: false, abriss: false } : { jj, tag, ok: false, mangel, instand: f.elements.instand.checked, abriss: f.elements.abriss.checked });
+    const p = punkte(); if (ok === '1' && Object.values(p).includes('mangel')) return melde('Ein Prüfpunkt hat einen Mangel. Bitte „Nicht in Ordnung“ wählen oder den Punkt ändern.', 'fehler');
+    return ablegen(ok === '1' ? { jj, tag, ok: true, mangel: '', instand: false, abriss: false, punkte: p } : { jj, tag, ok: false, mangel, instand: f.elements.instand.checked, abriss: f.elements.abriss.checked, punkte: p });
   };
   const w = $('[data-weg]', b.el); if (w) w.onclick = () => ablegen(null);
 }
@@ -87,7 +105,7 @@ const kreuz = an => `<i class="kk">${an ? '✕' : ''}</i>`;
 export function bogen(l, { jj, fb, fr, name }) {
   return `<h1>Dokumentationsbogen zur Prüfung jagdlicher Einrichtungen</h1><p>Forstbetrieb: <b>${h(fb) || '<u></u>'}</b> Revier: <b>${h(fr) || '<u></u>'}</b></p><p>Nachfolgend wird die Kontrolle im Jagdjahr <b>${jjName(jj)}</b> gemäß § 7 VSG 4.4 (UVV Jagd) dokumentiert:</p>
     <table><colgroup>${[14, 15.5, 11.5, 4.5, 5, 38, 6.5, 5].map(b => `<col style="width:${b}%">`).join('')}</colgroup><thead><tr><th rowspan="2">Standort<small>(Distrikt, Abteilung, …)</small></th><th rowspan="2">Nummer / Name der Jagdeinrichtung</th><th rowspan="2">Art der Einrichtung</th><th colspan="3">Ergebnis der Prüfung</th><th rowspan="2">Instand&shy;setzung erfolgt</th><th rowspan="2">Abriss</th></tr><tr><th>i. O.</th><th>n. i. O.</th><th>Mängel / Beschädigungen / benötigte Ersatzteile</th></tr></thead>
-    <tbody>${l.map(e => { const k = kontrolleVon(e, jj); return `<tr><td>${h(e.standort)}</td><td>${h(sitzName(e))}</td><td>${h(EINRICHTUNGEN[e.art].n)}</td><td>${kreuz(k?.ok)}</td><td>${kreuz(k && !k.ok)}</td><td>${h(k?.mangel)}${k ? `<small>geprüft am ${datum(k.tag)}</small>` : ''}</td><td>${kreuz(k?.instand)}</td><td>${kreuz(k?.abriss)}</td></tr>`; }).join('')}</tbody></table>
+    <tbody>${l.map(e => { const k = kontrolleVon(e, jj); return `<tr><td>${h(e.standort)}</td><td>${h(sitzName(e))}</td><td>${h(EINRICHTUNGEN[e.art].n)}</td><td>${kreuz(k?.ok)}</td><td>${kreuz(k && !k.ok)}</td><td>${h(k?.mangel)}${uvvStand(k) ? `<small>${uvvStand(k)}</small>` : ''}${k ? `<small>geprüft am ${datum(k.tag)}</small>` : ''}</td><td>${kreuz(k?.instand)}</td><td>${kreuz(k?.abriss)}</td></tr>`; }).join('')}</tbody></table>
     <div class="unterschrift">Datum, Name und Unterschrift Kontrolleur(in): <b>${datum(heute())}${name ? `, ${h(name)}` : ''}</b><u></u></div><footer>Aufbau nach WNJF-FB-633 Dokumentation Hochsitzkontrolle, erstellt mit der App Jagdrevier</footer>`;
 }
 function drucke(html, titel) {

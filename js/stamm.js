@@ -163,3 +163,8 @@ export const PREISE_START = () => ({
 // Haltbarkeit tiefgekühlt in Monaten (Vorschlag, in den Einstellungen änderbar)
 export const HALTBAR_START = { standard: 12, Schwarzwild: 9, kurz: 4 };
 export const BUNDESLAENDER = ['Bayern', 'Baden-Württemberg', 'Berlin', 'Brandenburg', 'Bremen', 'Hamburg', 'Hessen', 'Mecklenburg-Vorpommern', 'Niedersachsen', 'Nordrhein-Westfalen', 'Rheinland-Pfalz', 'Saarland', 'Sachsen', 'Sachsen-Anhalt', 'Schleswig-Holstein', 'Thüringen', 'Österreich'];
+
+// Erlegungsfelder wie im Jagdbegleiter; Schusszeichen und Wirkung sind Vorschläge, eigener Text geht auch
+export const JAGDARTEN = ['Ansitz', 'Pirsch', 'Drückjagd', 'Treibjagd', 'Lockjagd', 'Nachsuche'];
+export const SCHUSSZEICHEN = ['Zusammenbrechen im Feuer', 'Hochflüchtig', 'Hochschlagen', 'Ausschlagen mit den Hinterläufen', 'Zusammenzucken', 'Kreiseln', 'Krank zeichnen', 'Kein Zeichen'];
+export const WIRKUNGEN = ['Am Anschuss verendet', 'Nach kurzer Flucht verendet', 'Nachsuche nötig', 'Fangschuss nötig', 'Gefehlt'];

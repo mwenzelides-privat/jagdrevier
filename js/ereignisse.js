@@ -1,7 +1,7 @@
 // Reviertagebuch: Sichtungen, Schüsse, Erlegungen und alles andere
 import { $, h, sym, melde, blatt, frage, feld, text, zahlfeld, wahl, chips, datum, uhr, zeitpunkt, lokal, lies, kg, gruppiere, uid } from './hilfen.js';
 import { hole, imRevier, aktivesRevier, speichereAlle, alle, einst, setzeEinst, naechsteNummer, packungenVon, mhd, fotosLoeschen } from './daten.js';
-import { EREIGNISSE, EINRICHTUNGEN, WILDARTEN, wildart, jagdzeitOffen } from './stamm.js';
+import { EREIGNISSE, EINRICHTUNGEN, WILDARTEN, wildart, jagdzeitOffen, JAGDARTEN, SCHUSSZEICHEN, WIRKUNGEN } from './stamm.js';
 import { nachtzeit, mond } from './himmel.js';
 import { wetter, stunde } from './wetter.js';
 import { lebendig, zeile, leer, pille, hinweis, werte, bilder, fotoFeld, fotosAn, ortFeld, ortAn, intervallHinweis, scheinHinweis } from './bausteine.js';
@@ -38,7 +38,7 @@ export function ereignisFormular(id, vorgabe = {}) {
     ${a.art === 'sonstiges' ? feld('Was?', text('titel', a.titel, 'placeholder="z. B. Zaun defekt"')) : ''}
     ${feld(a.art === 'ansitz' ? 'Beginn' : 'Zeitpunkt', `<input type="datetime-local" name="zeit" value="${h(a.zeit)}" required>`)}
     ${a.art === 'ansitz' ? feld('Ende', `<input type="time" name="bis" value="${h(a.bis || '')}">`) : ''}${ortFeld(true)}
-    ${art.schuss ? `<div class="zwei">${erlegt ? feld('Gewicht aufgebrochen (kg)', zahlfeld('gewicht', a.gewicht)) + feld('Wildmarke', text('wildmarke', a.wildmarke)) : ''}${feld('Schussentfernung (m)', zahlfeld('schussentfernung', a.schussentfernung))}${feld('Fluchtstrecke (m)', zahlfeld('fluchtstrecke', a.fluchtstrecke))}${feld('Trefferlage', text('treffer', a.treffer))}${feld('Waffe / Geschoss', text('waffe', a.waffe))}${feld(erlegt ? 'Erleger' : 'Schütze', text('erleger', a.erleger))}</div>` : ''}
+    ${art.schuss ? `<div class="zwei">${erlegt ? feld('Gewicht aufgebrochen (kg)', zahlfeld('gewicht', a.gewicht)) + feld('Wildmarke', text('wildmarke', a.wildmarke)) : ''}${feld('Schussentfernung (m)', zahlfeld('schussentfernung', a.schussentfernung))}${feld('Fluchtstrecke (m)', zahlfeld('fluchtstrecke', a.fluchtstrecke))}${feld('Trefferlage', text('treffer', a.treffer))}${feld('Schusszeichen', text('schusszeichen', a.schusszeichen, 'list="l-sz" autocomplete="off"'))}${feld('Wirkung', text('wirkung', a.wirkung, 'list="l-wi" autocomplete="off"'))}${feld('Jagdart', wahl('jagdart', [['', '–'], ...JAGDARTEN, ...(a.jagdart && !JAGDARTEN.includes(a.jagdart) ? [a.jagdart] : [])], a.jagdart ?? ''))}${feld('Jagdhund', text('jagdhund', a.jagdhund, 'list="l-hu" autocomplete="off" placeholder="auch für die Nachsuche"'))}${feld('Waffe / Geschoss', text('waffe', a.waffe))}${feld(erlegt ? 'Erleger' : 'Schütze', text('erleger', a.erleger))}</div>${liste('l-sz', SCHUSSZEICHEN)}${liste('l-wi', WIRKUNGEN)}${liste('l-hu', [...new Set(alle('ereignisse').map(x => x.jagdhund).filter(Boolean))].sort())}` : ''}
     ${erlegt && !id ? '<label class="schalter" data-kammer><span>In die Wildkammer übernehmen<small>legt das Stück zum Zerlegen und Verkaufen an</small></span><input type="checkbox" name="kammer" checked><i></i></label>' : ''}
     ${feld('Notiz', `<textarea name="notiz" rows="3">${h(a.notiz)}</textarea>`)}${fotoFeld()}</form>`,
     fuss: `${!id && a.art === 'sichtung' ? '<button type="button" class="knopf" data-ok="weiter">Speichern und nächste</button>' : ''}<button type="button" class="knopf haupt" data-ok>Speichern</button>`,
@@ -90,7 +90,7 @@ export function ereignisFormular(id, vorgabe = {}) {
     laeuft = true;
     const e = { ...a, id: id || uid(), revierId: a.revierId || r.id, zeit: d.zeit, lat: o.lat, lng: o.lng, einrichtungId: o.einrichtungId || '', notiz: d.notiz.trim(), fotos: fotos.ids };
     if (art.wild) Object.assign(e, { wildart: w, klasse: d.klasse || '', anzahl: Math.max(1, parseInt(d.anzahl, 10) || 1) });
-    if (art.schuss) Object.assign(e, { gewicht: lies(d.gewicht), schussentfernung: lies(d.schussentfernung), fluchtstrecke: lies(d.fluchtstrecke), treffer: d.treffer.trim(), waffe: d.waffe.trim(), erleger: d.erleger.trim(), wildmarke: (d.wildmarke || '').trim() });
+    if (art.schuss) Object.assign(e, { gewicht: lies(d.gewicht), schussentfernung: lies(d.schussentfernung), fluchtstrecke: lies(d.fluchtstrecke), treffer: d.treffer.trim(), schusszeichen: d.schusszeichen.trim(), wirkung: d.wirkung.trim(), jagdart: d.jagdart, jagdhund: d.jagdhund.trim(), waffe: d.waffe.trim(), erleger: d.erleger.trim(), wildmarke: (d.wildmarke || '').trim() });
     else { delete e.waffe; delete e.erleger; }
     if ('titel' in d) e.titel = d.titel.trim();
     if ('bis' in d) e.bis = d.bis;
@@ -117,6 +117,8 @@ export function ereignisFormular(id, vorgabe = {}) {
   };
 }
 
+const liste = (id, l) => `<datalist id="${id}">${l.map(x => `<option value="${h(x)}">`).join('')}</datalist>`;
+
 export function ereignisZeigen(id) {
   const b = lebendig({ titel: 'Ereignis', klasse: 'halb aufkarte', fuss: `<button type="button" class="knopf rot" data-x="weg" aria-label="Löschen">${sym('muell', 20)}</button><button type="button" class="knopf" data-x="karte">${sym('karte', 20)} Karte</button><button type="button" class="knopf haupt" data-x="aendern">Ändern</button>` }, () => {
     const e = hole('ereignisse', id); if (!e) return null;
@@ -125,7 +127,7 @@ export function ereignisZeigen(id) {
       ['Zeitpunkt', zeitpunkt(e.zeit) + (e.bis ? ` bis ${h(e.bis)} Uhr` : '')],
       ['Ort', h(hole('einrichtungen', e.einrichtungId)?.name || (e.lat == null ? 'nicht angegeben' : 'auf der Karte markiert'))],
       ['Gewicht', e.gewicht != null && kg(e.gewicht)], ['Schussentfernung', e.schussentfernung != null && `${e.schussentfernung} m`],
-      ['Fluchtstrecke', e.fluchtstrecke != null && `${e.fluchtstrecke} m`], ['Trefferlage', h(e.treffer)], ['Waffe', h(e.waffe)], ['Erleger', h(e.erleger)], ['Wildmarke', h(e.wildmarke)],
+      ['Fluchtstrecke', e.fluchtstrecke != null && `${e.fluchtstrecke} m`], ['Trefferlage', h(e.treffer)], ['Schusszeichen', h(e.schusszeichen)], ['Wirkung', h(e.wirkung)], ['Jagdart', h(e.jagdart)], ['Jagdhund', h(e.jagdhund)], ['Waffe', h(e.waffe)], ['Erleger', h(e.erleger)], ['Wildmarke', h(e.wildmarke)],
       ['Wetter', w && h(`Wind ${w.wind} ${w.kmh} km/h, ${w.temp} °C${w.text ? ', ' + w.text : ''}`)], ['Mond', e.mond != null && `${e.mond} % beleuchtet`], ['Notiz', h(e.notiz)],
     ])}${st ? `<button type="button" class="knopf breit" data-x="stueck" data-st="${h(st.id)}">${sym('haus', 20)} Stück ${h(st.nr)} in der Wildkammer</button>` : e.art === 'erlegung' && wildart(e.wildart)?.essbar ? '<button type="button" class="knopf breit" data-x="kammer">In die Wildkammer übernehmen</button>' : ''}`;
   });
